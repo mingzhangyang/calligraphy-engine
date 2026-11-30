@@ -1,26 +1,42 @@
-# Calligraphy Engine — 总体设计
+# Design
 
-Make text flow like calligraphy. 让文字具有书法的行气与章法。
+## Purpose
 
-独立 MIT TypeScript SDK 与 Calligraphy Studio，面向浏览器及 Node.js；local-first，无必需后端或 AI。InkPoem 是未来消费者而非依赖。字体与艺术资源独立授权。
+Calligraphy Engine is a generative Chinese calligraphy composition SDK: it turns ordinary text into editable spatial structure. It is not conventional typesetting or a brush-painting program. “Make text flow like calligraphy” means coherent axes, rhythm and spatial relationships, not unrelated random transforms. Studio is an independent local web workbench for creation, algorithm inspection and visual validation.
 
-## 原则
-逐字空间对象；关系优先于随机；章法与笔墨分离；自动生成与人工编辑并存；固定种子可复现；轻量可嵌入。先章法后笔墨。非目标：电子毛笔绘画、扩散模型、M0 真实笔画生成。
+## Principles and boundaries
 
-## 架构
-应用层 Studio / InkPoem / third-party → Document & Editing → Composition → Glyph/Geometry → Rendering adapters。核心不依赖 DOM、Canvas 或 UI 框架；渲染不重新计算章法。
-- Document：文本、画布、阅读顺序、逐字变换、锁定、资源、版本、序列化。
-- Glyph：Provider、变体、墨迹边界、面积、重心、占用掩膜。
-- Composition：Planner、Flow、Rhythm、Harmony、Collision、Optimizer。
-- Rendering：SVG、Canvas、PNG。
-- Editing：移动、缩放、旋转、换字形、锁定、局部/全局重排、Undo/Redo。
+- TypeScript strict, small npm workspaces, reproducible seeded algorithms; explainable stages before complex optimization.
+- The SDK is framework-agnostic, runs in Node and browsers, and its core has no DOM, Canvas or browser globals. System fonts are used only by the Studio SVG adapter; no remote model, backend, InkPoem code, or bundled font is required.
+- Document, glyph resources, composition, rendering and editing have separate responsibilities. The renderer consumes placements; it must not calculate a new composition. Future browser-specific I/O, font measurement and Canvas operations belong in adapters, not the core.
+- M0 has a pure `compose` API and logical bounds helper. It has no actual glyph provider, ink analysis, optimizer, editable locks, or engine-level rendering API. Studio owns the prototype SVG renderer, controls and debug overlay. Export removes the overlay.
 
-## SDK
-拟议 API：createEngine、compose、composeVariants、reflow、updateGlyph、evaluate、validate、serialize、deserialize、renderSVG、renderCanvas。核心 compose 可独立运行于 Node.js；浏览器适配器负责资源加载与渲染。
+## Dependency direction and flow
 
-## 工程
-npm workspaces；packages/engine/src/{core,document,geometry,glyph,composition,styles,renderers,adapters}；apps/studio（Vite + strict TypeScript，优先原生 DOM/CSS）；examples、fixtures、docs。按需创建目录，不堆空模块。Vitest，后续 Playwright；npm ESM 与类型；静态部署可考虑 Cloudflare。无需历史兼容。
-性能目标（未验证）：核心 gzip ≤50 KiB（不含字体及可选解析器）；资源就绪后百字桌面生成 ≤200ms；编辑 60 FPS；常规局部优化 ≤100ms。建立可重复体积统计；首屏不加载大型字体。
+`text + canvas + settings + seed → segment → plan columns → correlated flow / rhythm → logical-bound checks → document → renderer / editor`
 
-## Studio
-作品为视觉主体，暖白/浅米纸、深墨、克制控制区、桌面移动适配。逐字编辑、锁定、局部重排、候选方案、调试视图、JSON/SVG/PNG 导出逐步实现。形制：条幅、斗方、手卷、对联、扇面；正文、落款、印章分区。不复制 InkPoem 的诗词资源、背景模板与分享系统。
+The document is the common interchange object. Composition will depend on document types and abstract glyph metadata, never the other way around. A future Glyph Engine will obtain versioned variants, ink bounds, area, centroid and occupancy masks via `GlyphProvider`. It will own provenance and licenses. A future Composition Engine separates global planning, continuous flow, rhythmic sizing/spacing, spatial harmony, collision checks and multi-objective optimization. Renderers (SVG, Canvas, PNG) consume the same document and resource references; browser adapters bridge platform APIs. Editing commands will change document placements or request a constrained local/global recomposition, with undo/redo owned by an editing layer. Nothing in Studio is required by the SDK.
+
+Third-party applications, including a future InkPoem integration, call versioned public SDK interfaces and supply their own assets and adapters. No dependency on third-party application source or runtime is permitted.
+
+## M0 choices
+
+Each newline starts a column, including empty columns. There is no automatic wrapping. Grapheme segmentation preserves extended Han, variation selectors and combining sequences; offsets locate substrings in the unchanged source. Logical em squares and fixed per-column lanes are deliberately conservative. Horizontal and vertical clearance and rotated bounds are checked, but this does not measure ink or guarantee rendered font contours fit the square. Seeded smooth waves correlate nearby glyphs; styles are intentionally simple and not a claim to artistic quality. A failure raises `ComposeError` with `INVALID_INPUT` or `INSUFFICIENT_SPACE` instead of silently clipping. See [document format](DOCUMENT-FORMAT.md) for units and [algorithms](ALGORITHMS.md) for details.
+
+## Non-goals
+
+M0 excludes brush strokes, font outline parsing, ink collision, aesthetic optimization, font distribution, variant selection, editing/locks, save/load UI, and cross-device pixel-identical rendering. Logical geometry is not ink geometry. System font fallback varies by OS and installed fonts.
+
+## Initial performance budgets (targets, not measured guarantees)
+
+- Core SDK ≤50 KiB gzip, excluding fonts and optional parsers. `npm run build` reports unminified engine ESM gzip reproducibly with Node's zlib; this is a conservative single-entry size indicator, not a browser bundle guarantee.
+- After assets are ready, ≤200 ms for a typical ≤100-character composition on desktop; editing target 60 FPS; future ordinary local optimization ≤100 ms.
+- No large Chinese font or unnecessary asset on first load; no required server runtime. M0 does not yet benchmark these timing targets.
+
+## Longer-term SDK and Studio direction
+
+The proposed public API may grow to include `createEngine`, `composeVariants`, `reflow`, `updateGlyph`, `evaluate`, `validate`, `serialize`, `deserialize`, `renderSVG` and `renderCanvas`. These are design candidates, not implemented M0 exports or frozen signatures. Keep module boundaries purposeful: split core, document, geometry, glyph, composition, styles, rendering and adapters as they become necessary, rather than scaffolding empty directories. Use npm ESM with declarations, Vitest, and later browser interaction tests (for example, Playwright).
+
+Studio should keep the artwork central: warm-white or light paper, deep ink, restrained controls and responsive desktop/mobile presentation. Planned formats include hanging scrolls, square compositions, handscrolls, couplets and fans; plan main text, inscriptions and seal regions explicitly. Candidate compositions, per-glyph transforms, variant replacement, locks, local reflow, undo/redo and JSON/SVG/PNG export should be introduced in the roadmap batches. Static hosting is an option; there is no required backend. Do not duplicate InkPoem's poetry library, background templates or sharing system. Keep the layout and brush/ink representation separate.
+
+See [the original M0 implementation brief](M0.md) and the [roadmap](ROADMAP.md) for scope and acceptance criteria.

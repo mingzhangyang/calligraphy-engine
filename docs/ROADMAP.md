@@ -1,22 +1,22 @@
-# 开发路线图
+# Roadmap
 
-以下均为计划，尚未实现。按小批次 PR 推进，每批明确范围、非目标、验收和依赖；除 M0 外依赖前序相关批次。
+Each batch is intended as a small, focused PR. Dependencies are prerequisites, not promises of release dates. M0 was merged in [PR #1](https://github.com/mingzhangyang/calligraphy-engine/pull/1); later batches remain planned. See [the original M0 brief](M0.md) for its initial acceptance targets, not a certification that every target was verified.
 
-| 批次 | 范围及验收 | 非目标 |
-|---|---|---|
-| M0 | 基础设施、文档、可运行章法原型；见 M0.md | 复杂优化、轮廓解析 |
-| M1-A | 字形接口与基础渲染；资源与渲染解耦，缺字诊断 | 真实墨迹优化 |
-| M1-B | 确定性布局与文档模型；序列化往返、阅读顺序 | 高级章法 |
-| M2-A | 全局构图、形制、长短列、落款区域 | 墨迹碰撞 |
-| M2-B | 行气与相关节奏；视觉样本显示连贯变化 | 复杂搜索 |
-| M2-C | 六种独立于字体的章法风格；可辨识视觉差异 | 大型字库 |
-| M3-A | 真实墨迹几何、重心、掩膜；固定字形验证 | 全局优化 |
-| M3-B | 粗筛与掩膜避让、穿插；验证矩形重叠但墨迹不撞 | 笔画生成 |
-| M3-C | 章法评分与局部优化；硬约束、确定性、视觉对比 | AI 模型 |
-| M4-A | 逐字编辑、移动缩放旋转、Undo/Redo | 生态集成 |
-| M4-B | 锁定与局部重排；锁定对象不变 | 大型字库 |
-| M4-C | JSON/SVG/PNG、保存恢复、SDK v0.1.0；移动桌面验证 | 第三方迁移 |
-| M5 | 同字异形、碑帖字库、自定义字形、墨迹表现 | 未授权资源 |
-| M6 | InkPoem 与第三方集成、风格插件 | 复制应用功能 |
+| Batch | Goal and scope | Non-goal | Acceptance | Depends on |
+|---|---|---|---|---|
+| M0 | Infrastructure, strict SDK, deterministic vertical composition prototype, SVG Studio and docs | Real ink and editing | Local checks, fixtures, clear diagnostics and usable preview | — |
+| M1-A | Glyph interface and basic renderers; explicit resource metadata and adapters | Outline analysis and shipped font library | Mock provider, missing-glyph behavior and SVG/Canvas contract tests | M0 |
+| M1-B | Harden deterministic layout and versioned document validation/serialization | Full editor or global optimization | Versioned round trips, migration/error tests and reproducibility fixtures | M0, M1-A |
+| M2-A | Global planning and artwork formats, margins, unequal-length columns and inscription/seal regions | Ink-level avoidance | Feasible planning and format fixtures with diagnostics | M1-B |
+| M2-B | Continuous flow and coupled rhythm engine | Multi-objective ink optimizer | Stable smooth axes and rhythm tests/visual comparisons | M2-A |
+| M2-C | Explicit, configurable style system with six font-independent target presets (see [algorithms](ALGORITHMS.md)) | Claiming objective artistic quality | Distinguishable reproducible presets and documented controls | M2-B |
+| M3-A | Real ink bounds, area, centroid and occupancy masks | Avoidance/optimization | Verified metrics against licensed test assets, precision documented | M1-A, M1-B |
+| M3-B | Mask-based ink avoidance and spatial interleaving | Full aesthetic optimizer | Known overlap/clearance cases and feasible-layout diagnostics | M2-B, M3-A |
+| M3-C | Explainable composition scores and bounded local optimization | Replacing human aesthetic judgment | Objective breakdown, deterministic bounded search and timing measurements | M2-C, M3-B |
+| M4-A | Per-glyph move, scale, rotate and replace with undo/redo | Automatic local recomposition | Editor interaction and document round-trip tests | M1-B, M2-C |
+| M4-B | Locks and constrained local recomposition | Moving locked glyphs to force a solution | Locks remain exact, infeasible cases reported, unaffected region stable | M3-C, M4-A |
+| M4-C | Save/load, exports, documented SDK v0.1.0 release | Advanced historic libraries | Validated versioned documents, clean JSON/SVG/PNG exports, desktop/mobile verification and tested package | M4-B |
+| M5 | Contextual variants, licensed historical glyph libraries, custom glyphs and advanced ink appearance | Assuming all assets are redistributable | Provenance, licenses, contextual selection and fallback tests | M3-A, M4-C |
+| M6 | InkPoem and other third-party ecosystem integration via public SDK, plus style plugin design | Dependency on InkPoem source | Independent integration example and compatibility documentation | M4-C; M5 for advanced glyphs |
 
-视觉回归样本：五言、七言、律诗、词、古文、对联、重复字、繁简混合、不规则长短列。人工评价与自动硬约束测试并重。
+Visual regression coverage should grow from the existing five- and seven-character poem, couplet and uneven-column fixtures to regulated verse, ci poetry, classical prose, repeated graphemes and mixed traditional/simplified Chinese. Pair human visual assessment with automated hard-constraint tests.

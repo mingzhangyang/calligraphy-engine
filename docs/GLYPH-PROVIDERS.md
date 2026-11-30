@@ -1,7 +1,19 @@
-# 字形资源
+# Glyph providers (design, not yet implemented)
 
-统一 GlyphProvider：id、getVariants(text): Promise<GlyphVariant[]>。
-GlyphVariant: id, text, sourceId, artwork (VectorGlyph | BitmapGlyph), metrics, license。
-GlyphMetrics: inkBounds, inkArea, centerOfMass, aspectRatio, density, occupancyMask (Uint8Array)。
+A future platform-neutral provider returns immutable glyph metadata/assets rather than drawing directly. A minimal conceptual contract:
 
-支持 OpenType TTF/OTF、碑帖单字、SVG、透明位图、自定义字库；一个字可有多个变体。未来按上下文选择变体。资源引用记录稳定 ID、版本、内容哈希、来源、许可证；设计缓存和缺字诊断，不静默丢字。字体轮廓导出和商业使用权限单独核实；代码 MIT 不意味着资源 MIT。M0 可用系统字体或明确授权测试字体，不提交大型中文字体；系统字体跨设备字形可能不同。
+```ts
+interface GlyphRequest { grapheme: string; collectionId: string }
+interface GlyphRef { providerId: string; collectionId: string; resourceId: string; revision: string; contentHash: string }
+interface GlyphMetrics { bounds: Rect; inkArea: number; centroid: Point; mask?: { width: number; height: number; data: Uint8Array } }
+interface GlyphVariant { ref: GlyphRef; metrics?: GlyphMetrics; licenseId: string }
+interface GlyphProvider { list(request: GlyphRequest): Promise<readonly GlyphVariant[]> }
+```
+
+This sketch is not an M0 public API. Coordinates/normalization, mask encoding, asset retrieval and failure types will be specified with implementation. Metrics must declare units, precision and provenance; a missing mask is unknown, not empty ink. Provider IDs and collection/resource IDs are scoped and stable; immutable content hashes identify exact bytes, revision tracks source updates. A document should pin selected variant references and hashes so replacing a resource does not silently alter work.
+
+Providers may wrap OpenType fonts, individual historical rubbings, SVG paths, transparent bitmaps, or user libraries. A browser adapter may parse/decode using platform APIs; the core depends only on abstract data. Fonts and art assets have their own licenses, attribution and redistribution restrictions, independent of the MIT code license. Record source, author, license text/URL, permitted uses and modification/redistribution terms. Never assume a public image or system font permits redistribution or commercial use.
+
+For missing glyphs, return an explicit empty result/diagnostic and let the caller select a documented fallback; never drop or replace text silently. Cache by provider/collection/resource/revision/content hash plus analysis parameters; invalidate on bytes, mask resolution or algorithm changes. Enforce memory limits, avoid caching unlicensed assets beyond allowed terms, and keep resources local unless a user supplies a provider that does otherwise. M0 uses system font rendering only; it bundles no font and cannot ensure identical shapes between devices.
+
+Future asset variants may carry vector artwork or transparent bitmap artwork, together with ink aspect ratio and density derived from documented metrics. The provider sketch above is the conceptual contract; exact asset and analysis interfaces remain an implementation decision. Review font-outline extraction/export and commercial-use rights separately from font availability, and use only appropriately licensed test assets.

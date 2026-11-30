@@ -1,0 +1,24 @@
+{
+  "name": "calligraphy-engine-monorepo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "npm run dev -w @calligraphy-engine/studio",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "build": "npm run build -w @calligraphy-engine/engine && npm run build -w @calligraphy-engine/studio && npm run size",
+    "size": "node scripts/size.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "eslint": "^9.39.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.1",
+    "vite": "^7.2.4",
+    "vitest": "^3.2.4"
+  },
+  "engines": { "node": ">=20.19" }
+}

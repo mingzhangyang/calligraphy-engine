@@ -1,0 +1,6 @@
+[
+  { "name": "five-character-quatrain", "text": "行到水窮處\n坐看雲起時\n偶然值林叟\n談笑無還期", "seed": 2026 },
+  { "name": "seven-character-quatrain", "text": "朝辭白帝彩雲間\n千里江陵一日還\n兩岸猿聲啼不住\n輕舟已過萬重山", "seed": 2027 },
+  { "name": "couplet", "text": "海內存知己\n天涯若比鄰", "seed": 2028 },
+  { "name": "uneven-columns", "text": "山高\n水長流\n雲\n清風徐來", "seed": 2029 }
+]

@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.0.0-m2b",
+  "sourceText": "𠀀󠄀山山\r\n\n水，\t月",
+  "seed": 2026,
+  "canvas": {
+    "width": 800,
+    "height": 1200
+  },
+  "style": "rhythmic",
+  "settings": {
+    "fontSize": 96,
+    "margin": 80,
+    "freedom": 0.6,
+    "sizeVariation": 0.5,
+    "rhythm": 0.5
+  },
+  "glyphs": [
+    {
+      "id": "g0",
+      "text": "𠀀󠄀",
+      "sourceIndex": 0,
+      "column": 0,
+      "x": 614.5486489168622,
+      "y": 130.5147488353791,
+      "size": 98.43063116705784,
+      "rotation": 1.5334851780718495,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false
+    },
+    {
+      "id": "g4",
+      "text": "山",
+      "sourceIndex": 4,
+      "column": 0,
+      "x": 611.7226359477459,
+      "y": 240.83846849960435,
+      "size": 92.77860522882487,
+      "rotation": 1.3102390465646898,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false
+    },
+    {
+      "id": "g5",
+      "text": "山",
+      "sourceIndex": 5,
+      "column": 0,
+      "x": 609.8848130147192,
+      "y": 343.6734917155185,
+      "size": 89.1029593627716,
+      "rotation": 0.6863690689292261,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false
+    },
+    {
+      "id": "g9",
+      "text": "水",
+      "sourceIndex": 9,
+      "column": 2,
+      "x": 192.22713852467115,
+      "y": 133.96174852365016,
+      "size": 107.12094371600904,
+      "rotation": -0.43088596967443027,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false
+    },
+    {
+      "id": "g10",
+      "text": "，",
+      "sourceIndex": 10,
+      "column": 2,
+      "x": 191.9843201940866,
+      "y": 259.108370612579,
+      "size": 106.63530705483996,
+      "rotation": 0.6459841632519808,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false
+    },
+    {
+      "id": "g11",
+      "text": "\t",
+      "sourceIndex": 11,
+      "column": 2,
+      "x": 189.6872607617885,
+      "y": 381.53724014717193,
+      "size": 102.04118819024376,
+      "rotation": 1.421981916721537,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false
+    },
+    {
+      "id": "g12",
+      "text": "月",
+      "sourceIndex": 12,
+      "column": 2,
+      "x": 186.55100411149223,
+      "y": 496.85193709960004,
+      "size": 95.76867488965121,
+      "rotation": 1.5894660125412583,
+      "scaleX": 1,
+      "scaleY": 1,
+      "locked": false
+    }
+  ]
+}

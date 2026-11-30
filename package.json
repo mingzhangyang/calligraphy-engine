@@ -12,7 +12,8 @@
     "build": "npm run build -w @calligraphy-engine/engine && npm run build -w @calligraphy-engine/studio && npm run size",
     "size": "node scripts/size.mjs",
     "fixtures:reproducibility": "npm run build -w @calligraphy-engine/engine && node scripts/update-reproducibility.mjs",
-    "fixtures:planning": "npm run build -w @calligraphy-engine/engine && node scripts/update-planning-fixtures.mjs"
+    "fixtures:planning": "npm run build -w @calligraphy-engine/engine && node scripts/update-planning-fixtures.mjs",
+    "fixtures:styles": "npm run build -w @calligraphy-engine/engine && node scripts/update-style-visual.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

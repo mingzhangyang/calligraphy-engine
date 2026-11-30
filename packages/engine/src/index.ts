@@ -2,12 +2,14 @@ import { invalidXmlOffset, segmentColumns, SourceTextError } from './core/text.j
 import { boundsTolerance } from './core/geometry.js';
 import { allocateColumns, contentCandidates, preparePlanningArea, type ColumnPlan, type CompositionPlan, type PlanOptions } from './composition/planner.js';
 import { createColumnFlow } from './composition/flow.js';
+import { STYLE_NAMES, STYLE_PRESETS, STYLE_PROFILE_RANGES, type CompositionStyle, type LegacyCompositionStyle, type StyleProfile } from './composition/styles.js';
 
 /** M0 uses logical em squares, not measured ink. Coordinates are canvas units. */
 export interface Point { x: number; y: number }
 export interface Rect extends Point { width: number; height: number }
 export interface CanvasSpec { width: number; height: number }
-export type CompositionStyle = 'formal' | 'flowing' | 'rhythmic';
+export { STYLE_NAMES, STYLE_PRESETS, STYLE_PROFILE_RANGES } from './composition/styles.js';
+export type { CompositionStyle, LegacyCompositionStyle, StyleProfile } from './composition/styles.js';
 export interface GlyphPlacement extends Point {
   id: string;
   text: string;
@@ -29,16 +31,25 @@ export interface CompositionSettings {
   sizeVariation: number;
   rhythm: number;
 }
-export interface CalligraphyDocument {
-  schemaVersion: 1;
+interface DocumentBase {
   engineVersion: string;
   sourceText: string;
   seed: number;
   canvas: CanvasSpec;
-  style: CompositionStyle;
   settings: CompositionSettings;
   glyphs: GlyphPlacement[];
 }
+export interface CalligraphyDocumentV1 extends DocumentBase {
+  schemaVersion: 1;
+  style: LegacyCompositionStyle;
+}
+export interface CalligraphyDocumentV2 extends DocumentBase {
+  schemaVersion: 2;
+  style: CompositionStyle;
+  /** Null means a migrated legacy document did not record its style profile. */
+  styleProfile: StyleProfile | null;
+}
+export type CalligraphyDocument = CalligraphyDocumentV1 | CalligraphyDocumentV2;
 export interface ComposeOptions {
   text: string;
   canvas: CanvasSpec;
@@ -49,6 +60,8 @@ export interface ComposeOptions {
   freedom?: number;
   sizeVariation?: number;
   rhythm?: number;
+  /** Override selected preset strengths; omitted fields retain their preset values. */
+  styleProfile?: Partial<StyleProfile>;
 }
 export type ComposeErrorCode = 'INVALID_INPUT' | 'INSUFFICIENT_SPACE';
 export class ComposeError extends Error {
@@ -97,6 +110,7 @@ interface PreparedComposition {
   style: CompositionStyle;
   seed: number;
   settings: CompositionSettings;
+  styleProfile: StyleProfile;
   columns: ReturnType<typeof segmentColumns>;
 }
 
@@ -118,7 +132,7 @@ function prepareComposition(options: ComposeOptions): PreparedComposition {
   const invalidXml = invalidXmlOffset(text);
   if (invalidXml !== undefined) throw new ComposeError('INVALID_INPUT', `text contains a character not allowed in XML 1.0 at UTF-16 offset ${invalidXml}`);
   const style = options.style ?? 'formal';
-  if (!['formal', 'flowing', 'rhythmic'].includes(style)) throw new ComposeError('INVALID_INPUT', 'unknown composition style');
+  if (!(STYLE_NAMES as readonly string[]).includes(style)) throw new ComposeError('INVALID_INPUT', 'unknown composition style');
   const requestedSeed = options.seed ?? 2026;
   createRandom(requestedSeed); // validate once before planning any candidates
   const seed = requestedSeed === 0 ? 0 : requestedSeed;
@@ -131,6 +145,24 @@ function prepareComposition(options: ComposeOptions): PreparedComposition {
   numberInRange('freedom', settings.freedom, 0, 1);
   numberInRange('sizeVariation', settings.sizeVariation, 0, 1);
   numberInRange('rhythm', settings.rhythm, 0, 1);
+  const styleProfile: StyleProfile = { ...STYLE_PRESETS[style] };
+  const overrides = options.styleProfile;
+  if (overrides !== undefined) {
+    if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) throw new ComposeError('INVALID_INPUT', 'styleProfile must be an object');
+    const prototype = Object.getPrototypeOf(overrides);
+    if (prototype !== Object.prototype && prototype !== null) throw new ComposeError('INVALID_INPUT', 'styleProfile must be a plain object');
+    for (const key of Reflect.ownKeys(overrides)) {
+      if (typeof key !== 'string' || !Object.hasOwn(STYLE_PROFILE_RANGES, key)) throw new ComposeError('INVALID_INPUT', `unknown styleProfile field: ${String(key)}`);
+      const descriptor = Object.getOwnPropertyDescriptor(overrides, key)!;
+      if (!descriptor.enumerable || !('value' in descriptor)) throw new ComposeError('INVALID_INPUT', `styleProfile.${key} must be an enumerable data property`);
+      const field = key as keyof StyleProfile;
+      const value: unknown = descriptor.value;
+      const [min, max] = STYLE_PROFILE_RANGES[field];
+      if (typeof value !== 'number') throw new ComposeError('INVALID_INPUT', `styleProfile.${key} must be a number`);
+      numberInRange(`styleProfile.${key}`, value, min, max);
+      styleProfile[field] = value === 0 ? 0 : value;
+    }
+  }
   // JSON has no distinct negative zero; emit canonical zeros for stable round trips.
   if (settings.margin === 0) settings.margin = 0;
   if (settings.freedom === 0) settings.freedom = 0;
@@ -147,11 +179,11 @@ function prepareComposition(options: ComposeOptions): PreparedComposition {
     if (error instanceof SourceTextError) throw new ComposeError('INVALID_INPUT', error.message);
     throw error;
   }
-  return { text, canvasWidth, canvasHeight, style, seed, settings, columns };
+  return { text, canvasWidth, canvasHeight, style, seed, settings, styleProfile, columns };
 }
 
-function layoutComposition(prepared: PreparedComposition, plannedColumns?: readonly ColumnPlan[]): CalligraphyDocument {
-  const { text, canvasWidth, canvasHeight, style, seed, settings, columns } = prepared;
+function layoutComposition(prepared: PreparedComposition, plannedColumns?: readonly ColumnPlan[]): CalligraphyDocumentV2 {
+  const { text, canvasWidth, canvasHeight, style, seed, settings, styleProfile, columns } = prepared;
   const random = createRandom(seed);
   const glyphs: GlyphPlacement[] = [];
   const columnWidth = (canvasWidth - 2 * settings.margin) / columns.length;
@@ -164,14 +196,14 @@ function layoutComposition(prepared: PreparedComposition, plannedColumns?: reado
     const laneRight = lane ? lane.x + lane.width : canvasWidth - settings.margin - column * columnWidth;
     const laneLeft = lane ? lane.x : laneRight - columnWidth;
     const laneBottom = lane ? lane.y + lane.height : canvasHeight - settings.margin;
-    const flow = createColumnFlow(style, settings, center, laneTop, laneRight - laneLeft, phase, phase2);
+    const flow = createColumnFlow(styleProfile, settings, center, laneTop, laneRight - laneLeft, phase, phase2);
     let cursor = laneTop;
     let previousBottom: number | undefined;
     for (const [i, item] of items.entries()) {
       // Find the first center whose transformed logical box starts at or below the cursor.
       // The signal varies slowly enough that y - extent(y) is strictly increasing.
       let y: number;
-      if (style === 'formal') {
+      if (flow.uniformGlyphs) {
         y = cursor + settings.fontSize / 2;
       } else {
         let low = cursor;
@@ -212,22 +244,22 @@ function layoutComposition(prepared: PreparedComposition, plannedColumns?: reado
       cursor = nextCursor;
     }
   }
-  return { schemaVersion: 1, engineVersion: '0.0.0-m2b', sourceText: text, seed, canvas: { width: canvasWidth, height: canvasHeight }, style, settings, glyphs };
+  return { schemaVersion: 2, engineVersion: '0.0.0-m2c', sourceText: text, seed, canvas: { width: canvasWidth, height: canvasHeight }, style, settings, styleProfile: { ...styleProfile }, glyphs };
 }
 
 
 /** Compose with the original uniform-margin layout. */
-export function compose(options: ComposeOptions): CalligraphyDocument {
+export function compose(options: ComposeOptions): CalligraphyDocumentV2 {
   return layoutComposition(prepareComposition(options));
 }
 
 export interface ArtworkOptions extends Omit<ComposeOptions, 'canvas' | 'margin'>, PlanOptions {}
-export interface ArtworkComposition { document: CalligraphyDocument; plan: CompositionPlan }
+export interface ArtworkComposition { document: CalligraphyDocumentV2; plan: CompositionPlan }
 
 /** Plan a format and explicit blank regions, then compose in a feasible set of lanes. */
 export function composeArtwork(options: ArtworkOptions): ArtworkComposition {
   if (!options || typeof options !== 'object') throw new ComposeError('INVALID_INPUT', 'artwork options are required');
-  const { text, style, seed, fontSize, freedom, sizeVariation, rhythm } = options;
+  const { text, style, seed, fontSize, freedom, sizeVariation, rhythm, styleProfile } = options;
   const area = preparePlanningArea(options);
   const margin = Math.min(area.margins.top, area.margins.right, area.margins.bottom, area.margins.left);
   const composeOptions: ComposeOptions = { text, canvas: area.canvas, margin };
@@ -237,6 +269,7 @@ export function composeArtwork(options: ArtworkOptions): ArtworkComposition {
   if (freedom !== undefined) composeOptions.freedom = freedom;
   if (sizeVariation !== undefined) composeOptions.sizeVariation = sizeVariation;
   if (rhythm !== undefined) composeOptions.rhythm = rhythm;
+  if (styleProfile !== undefined) composeOptions.styleProfile = styleProfile;
   const prepared = prepareComposition(composeOptions);
   const counts = prepared.columns.map(column => column.length);
   // Validate format-specific column rules even if there is no candidate area.
@@ -266,5 +299,5 @@ export type { RenderOptions } from './renderers/common.js';
 export { renderCanvas } from './adapters/canvas.js';
 export type { CanvasTarget } from './adapters/canvas.js';
 
-export { validateDocument, serializeDocument, deserializeDocument, DocumentError } from './document/codec.js';
+export { validateDocument, serializeDocument, deserializeDocument, migrateDocument, DocumentError } from './document/codec.js';
 export type { DocumentIssue, DocumentValidationResult } from './document/codec.js';

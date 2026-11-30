@@ -1,11 +1,11 @@
-import { composeArtwork, ComposeError, logicalBounds, renderSVG, type ArtworkFormat, type CompositionPlan, type CalligraphyDocument, type CompositionStyle, type ReservationKind } from '@calligraphy-engine/engine';
+import { composeArtwork, ComposeError, logicalBounds, renderSVG, STYLE_PRESETS, type ArtworkFormat, type CompositionPlan, type CalligraphyDocument, type CompositionStyle, type ReservationKind } from '@calligraphy-engine/engine';
 import './style.css';
 import { styleControlState } from './style-controls';
 
 const DEFAULT_TEXT = '行到水窮處\n坐看雲起時\n偶然值林叟\n談笑無還期';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
-  <header class="topbar"><div class="brand"><span class="brand-mark">章</span><span>CALLIGRAPHY <b>STUDIO</b><small>数字书法 · 章法实验</small></span></div><span class="edition">M2-B / COMPOSITION STUDY</span></header>
+  <header class="topbar"><div class="brand"><span class="brand-mark">章</span><span>CALLIGRAPHY <b>STUDIO</b><small>数字书法 · 章法实验</small></span></div><span class="edition">M2-C / COMPOSITION STUDY</span></header>
   <main class="workspace">
     <aside class="controls" aria-label="章法设置">
       <div class="section-heading"><span>创作设置</span><button id="reset" class="text-button" type="button">恢复默认 ↺</button></div>
@@ -25,9 +25,12 @@ app.innerHTML = `
       </fieldset>
       <fieldset><legend class="field-label">章法 <span>COMPOSITION</span></legend>
         <div class="styles" role="radiogroup" aria-label="章法风格">
-          <label><input type="radio" name="style" value="formal"><span><b>端</b><small>Formal</small></span></label>
-          <label><input type="radio" name="style" value="flowing" checked><span><b>流</b><small>Flowing</small></span></label>
-          <label><input type="radio" name="style" value="rhythmic"><span><b>韵</b><small>Rhythmic</small></span></label>
+          <label><input type="radio" name="style" value="formal"><span><b>端庄</b><small>Formal</small></span></label>
+          <label><input type="radio" name="style" value="spacious"><span><b>疏朗</b><small>Spacious</small></span></label>
+          <label><input type="radio" name="style" value="flowing" checked><span><b>飘逸</b><small>Flowing</small></span></label>
+          <label><input type="radio" name="style" value="rhythmic"><span><b>跌宕</b><small>Rhythmic</small></span></label>
+          <label><input type="radio" name="style" value="archaic"><span><b>古拙</b><small>Archaic</small></span></label>
+          <label><input type="radio" name="style" value="unrestrained"><span><b>奔放</b><small>Unrestrained</small></span></label>
         </div>
       </fieldset>
       <div class="sliders">
@@ -36,6 +39,7 @@ app.innerHTML = `
         <label for="freedom"><span>章法自由度 <small>FREEDOM</small></span><output id="freedom-value"></output></label><input id="freedom" type="range" min="0" max="1" step="0.05" value="0.6">
         <label for="sizeVariation"><span>字形大小变化 <small>SCALE</small></span><output id="sizeVariation-value"></output></label><input id="sizeVariation" type="range" min="0" max="1" step="0.05" value="0.5">
         <label for="rhythm"><span>疏密节奏 <small>RHYTHM</small></span><output id="rhythm-value"></output></label><input id="rhythm" type="range" min="0" max="1" step="0.05" value="0.5">
+        <label for="baseSpacing"><span>基础字距 <small>SPACING</small></span><output id="baseSpacing-value"></output></label><input id="baseSpacing" type="range" min="0.13" max="0.40" step="0.01" value="0.13">
       </div>
       <button id="regenerate" class="primary" type="button"><span id="regenerate-label">生成另一种章法</span><span id="regenerate-arrow" aria-hidden="true">↗</span></button>
       <div class="seed-row"><span>当前种子 <strong id="seed"></strong></span><label class="debug-toggle"><input id="debug" type="checkbox"> 显示辅助线</label></div>
@@ -44,7 +48,7 @@ app.innerHTML = `
     <section class="preview" aria-label="作品预览">
       <div class="preview-top"><span>作品预览 <em>PREVIEW</em></span><button id="export" class="text-button" type="button">导出 SVG ↓</button></div>
       <div class="paper-wrap"><div class="paper" id="paper"></div></div>
-      <div class="preview-bottom"><span>自右向左 · 竖排</span><span>CALLIGRAPHY ENGINE / M2-B</span></div>
+      <div class="preview-bottom"><span>自右向左 · 竖排</span><span>CALLIGRAPHY ENGINE / M2-C</span></div>
       <p id="error" role="alert" hidden></p>
     </section>
   </main>`;
@@ -108,6 +112,7 @@ function update(): void {
   get('regenerate-arrow').hidden = !active.regenerate;
   get('seed').textContent = String(seed);
   get<HTMLOutputElement>('fontSize-value').value = get<HTMLInputElement>('fontSize').value;
+  get<HTMLOutputElement>('baseSpacing-value').value = `${Math.round(Number(get<HTMLInputElement>('baseSpacing').value) * 100)}% 字号`;
   const margin = Number(get<HTMLInputElement>('margin').value);
   get<HTMLOutputElement>('margin-value').value = String(margin);
   try {
@@ -118,6 +123,7 @@ function update(): void {
       text: textInput.value, format: get<HTMLSelectElement>('format').value as ArtworkFormat,
       fontSize: Number(get<HTMLInputElement>('fontSize').value), margins: { top: margin, right: margin, bottom: margin, left: margin }, reserve, style,
       seed, freedom: Number(get<HTMLInputElement>('freedom').value), sizeVariation: Number(get<HTMLInputElement>('sizeVariation').value), rhythm: Number(get<HTMLInputElement>('rhythm').value),
+      styleProfile: { baseSpacing: Number(get<HTMLInputElement>('baseSpacing').value) },
     });
     current = result.document;
     error.hidden = true;
@@ -141,12 +147,20 @@ function reset(): void {
   get<HTMLInputElement>('freedom').value = '0.6';
   get<HTMLInputElement>('sizeVariation').value = '0.5';
   get<HTMLInputElement>('rhythm').value = '0.5';
+  get<HTMLInputElement>('baseSpacing').value = String(STYLE_PRESETS.flowing.baseSpacing);
   document.querySelector<HTMLInputElement>('input[name="style"][value="flowing"]')!.checked = true;
   debug.checked = false;
   seed = 2026;
   update();
 }
-app.addEventListener('input', update);
+app.addEventListener('input', event => {
+  const target = event.target;
+  if (target instanceof HTMLInputElement && target.name === 'style') {
+    const style = target.value as CompositionStyle;
+    get<HTMLInputElement>('baseSpacing').value = String(STYLE_PRESETS[style].baseSpacing);
+  }
+  update();
+});
 get('reset').addEventListener('click', reset);
 get('regenerate').addEventListener('click', () => {
   if (get<HTMLButtonElement>('regenerate').disabled) return;

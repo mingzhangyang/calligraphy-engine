@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { compose, createRandom, deserializeDocument, DocumentError, serializeDocument, validateDocument, type CalligraphyDocument, type DocumentIssue } from '../src/index';
 
-const sample = (): CalligraphyDocument => compose({ text: '𠀀\u{E0100}山山\r\n\n水，\t月', canvas: { width: 800, height: 1200 }, style: 'rhythmic', seed: 2026 });
+const legacy = readFileSync(new URL('../../../fixtures/schema1-m2b-codec.json', import.meta.url), 'utf8');
+const sample = (): CalligraphyDocument => JSON.parse(legacy) as CalligraphyDocument;
 function codes(value: unknown): string[] {
   const result = validateDocument(value);
   return result.valid ? [] : result.issues.map(item => item.code);
@@ -57,7 +59,7 @@ describe('schema 1 document codec', () => {
   it('accepts the current version and explicitly rejects unavailable migrations', () => {
     const document = sample();
     expect(deserializeDocument(serializeDocument(document)).schemaVersion).toBe(1);
-    for (const schemaVersion of [0, 2, 100]) {
+    for (const schemaVersion of [0, 3, 100]) {
       const input = { ...document, schemaVersion };
       expectIssue(input, 'UNSUPPORTED_VERSION', '$.schemaVersion');
       expect(() => deserializeDocument(JSON.stringify(input))).toThrowError(expect.objectContaining({ issues: expect.arrayContaining([expect.objectContaining({ code: 'UNSUPPORTED_VERSION' })]) }));

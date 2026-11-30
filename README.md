@@ -6,7 +6,7 @@
 
 ## Status
 
-M2-B builds on the early prototype: deterministic right-to-left vertical columns, three simple composition styles, explicit line breaks, Unicode grapheme segmentation, logical-bound diagnostics, SVG preview and debug guides. A continuous bounded axis guides placement and rotation; a shared smooth signal couples size and spacing. The document stores placements; the renderer does not calculate layout. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
+M2-C adds six configurable, font-independent composition presets: formal, spacious, flowing, rhythmic, archaic and unrestrained. A continuous bounded axis guides placement and rotation; a shared smooth signal couples size and spacing. The document stores placements; the renderer does not calculate layout. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
 
 M1-A adds a glyph provider interface with resource/license metadata and explicit missing-glyph handling, plus SDK SVG and Canvas renderers. No font or concrete provider is bundled. M1-B adds versioned document validation and JSON serialization. M2-A adds rectangular artwork presets, global column planning, adjustable margins and explicit inscription/seal reservations. Planned, not yet implemented: font parsing and asset verification, ink geometry and avoidance, global optimization, contextual glyph selection, per-glyph editing/locking, document save/load UI and undo/redo. See the [roadmap](docs/ROADMAP.md).
 
@@ -38,6 +38,7 @@ try {
     format: 'hanging-scroll',
     reserve: ['inscription', 'seal'],
     style: 'flowing',
+    styleProfile: { baseSpacing: 0.18, axisDrift: 0.22 }, // em units; other values use the preset
     seed: 2026,
     fontSize: 96,
     margins: { top: 80, right: 80, bottom: 80, left: 80 },
@@ -52,13 +53,13 @@ try {
 }
 ```
 
-The returned `plan` is separate from the schema 1 document. Saving the document preserves placements but not format, individual margins or reservations; retain planning options separately if needed. Fan geometry, actual inscriptions and seals are not implemented.
+The returned `plan` is separate from the document. Saving preserves placements and the resolved style profile but not format, individual margins or reservations; retain planning options separately if needed. Fan geometry, actual inscriptions and seals are not implemented.
 
-For untrusted objects, `validateDocument` returns a detached snapshot or structured issues. Unknown schema versions are rejected; schema 1 is the first format and has no legacy migration.
+For untrusted objects, `validateDocument` returns a detached snapshot or structured issues. Schema 1 and 2 documents both load without repositioning. `migrateDocument` explicitly upgrades schema 1 to 2 and marks its unrecorded profile as unknown; unsupported versions are rejected.
 
 The SDK also exports `renderCanvas` for a caller-owned 2D context and `resolveGlyphs` for explicit provider resolution. See [glyph providers](docs/GLYPH-PROVIDERS.md) for missing-glyph and licensing behavior. System-font rendering cannot establish glyph coverage.
 
-For a fixed engine and Unicode segmentation implementation, input and seed reproduce layout. M2-B intentionally changes new compositions and records engine version `0.0.0-m2b`; existing saved placements are preserved. The pure core works in Node and browsers that support `Intl.Segmenter`; rendering is platform-specific and system fonts preclude pixel-identical output. [Document format](docs/DOCUMENT-FORMAT.md) explains coordinate and Unicode conventions.
+For a fixed engine and Unicode segmentation implementation, input, style profile and seed reproduce layout. M2-C records engine version `0.0.0-m2c`; the three original presets retain their M2-B fixed-sample geometry. The pure core works in Node and browsers that support `Intl.Segmenter`; rendering is platform-specific and system fonts preclude pixel-identical output. [Style controls](docs/ALGORITHMS.md#m2-c-style-system) and [document format](docs/DOCUMENT-FORMAT.md) explain parameters and compatibility.
 
 ## Architecture
 

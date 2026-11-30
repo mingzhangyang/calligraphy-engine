@@ -90,8 +90,12 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
     throw new ComposeError('INVALID_INPUT', 'text and canvas are required');
   }
   const { text, canvas } = options;
-  numberInRange('canvas.width', canvas.width, 0, 1_000_000, false);
-  numberInRange('canvas.height', canvas.height, 0, 1_000_000, false);
+  const { width: canvasWidth, height: canvasHeight } = canvas;
+  numberInRange('canvas.width', canvasWidth, 0, 1_000_000, false);
+  numberInRange('canvas.height', canvasHeight, 0, 1_000_000, false);
+  // XML 1.0 cannot represent these code points; /u preserves valid surrogate pairs.
+  const invalidXml = text.match(/[\uD800-\uDFFF\uFFFE\uFFFF]/u);
+  if (invalidXml) throw new ComposeError('INVALID_INPUT', `text contains a character not allowed in XML 1.0 at UTF-16 offset ${invalidXml.index}`);
   const style = options.style ?? 'formal';
   if (!['formal', 'flowing', 'rhythmic'].includes(style)) throw new ComposeError('INVALID_INPUT', 'unknown composition style');
   const seed = options.seed ?? 2026;
@@ -105,8 +109,8 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
   numberInRange('freedom', settings.freedom, 0, 1);
   numberInRange('sizeVariation', settings.sizeVariation, 0, 1);
   numberInRange('rhythm', settings.rhythm, 0, 1);
-  const width = canvas.width - 2 * settings.margin;
-  const height = canvas.height - 2 * settings.margin;
+  const width = canvasWidth - 2 * settings.margin;
+  const height = canvasHeight - 2 * settings.margin;
   if (width <= 0 || height <= 0) throw new ComposeError('INSUFFICIENT_SPACE', 'margins leave no usable canvas area');
 
   // Segment the original string so sourceIndex remains an exact UTF-16 offset, including CRLF.
@@ -126,7 +130,7 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
   for (const [column, items] of columns.entries()) {
     const phase = random() * Math.PI * 2;
     const phase2 = random() * Math.PI * 2;
-    const center = canvas.width - settings.margin - columnWidth * (column + 0.5);
+    const center = canvasWidth - settings.margin - columnWidth * (column + 0.5);
     let cursor = settings.margin;
     for (const [i, item] of items.entries()) {
       const wave = Math.sin(i * 0.58 + phase);
@@ -142,10 +146,10 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
       const glyph: GlyphPlacement = { id: `g${item.index}`, text: item.text, sourceIndex: item.index, column, x, y, size, rotation, scaleX: 1, scaleY: 1, locked: false };
       const bounds = logicalBounds(glyph);
       // Each column owns a lane: this is conservative logical geometry, never ink collision detection.
-      const laneRight = canvas.width - settings.margin - column * columnWidth;
+      const laneRight = canvasWidth - settings.margin - column * columnWidth;
       const laneLeft = laneRight - columnWidth;
       const epsilon = 1e-8;
-      if (bounds.x < laneLeft - epsilon || bounds.x + bounds.width > laneRight + epsilon || bounds.y + bounds.height > canvas.height - settings.margin + epsilon) {
+      if (bounds.x < laneLeft - epsilon || bounds.x + bounds.width > laneRight + epsilon || bounds.y + bounds.height > canvasHeight - settings.margin + epsilon) {
         throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} does not fit; enlarge canvas or reduce font size/margins`);
       }
       glyphs.push(glyph);
@@ -153,5 +157,5 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
       cursor = y + extent + gap;
     }
   }
-  return { schemaVersion: 1, engineVersion: '0.0.0', sourceText: text, seed, canvas: { ...canvas }, style, settings, glyphs };
+  return { schemaVersion: 1, engineVersion: '0.0.0', sourceText: text, seed, canvas: { width: canvasWidth, height: canvasHeight }, style, settings, glyphs };
 }

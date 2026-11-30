@@ -46,6 +46,30 @@ describe('text and document', () => {
     const doc = compose(options);
     expect(JSON.parse(JSON.stringify(doc))).toEqual(doc);
   });
+  it('snapshots getter-backed canvas dimensions exactly once', () => {
+    let widthReads = 0; let heightReads = 0;
+    class Canvas {
+      get width() { widthReads++; return 800; }
+      get height() { heightReads++; return 1200; }
+    }
+    const doc = compose({ ...options, canvas: new Canvas() });
+    expect(doc).toEqual(compose(options));
+    expect([widthReads, heightReads]).toEqual([1, 1]);
+    expect(JSON.parse(JSON.stringify(doc))).toEqual(doc);
+  });
+  it('does not copy extra or cyclic canvas metadata into the document', () => {
+    const metadata: { self?: unknown } = {};
+    metadata.self = metadata;
+    const canvas = { ...options.canvas, metadata };
+    const doc = compose({ ...options, canvas });
+    expect(doc.canvas).toEqual(options.canvas);
+    expect(JSON.parse(JSON.stringify(doc))).toEqual(doc);
+  });
+  it.each(['\uFFFE', '\uFFFF', '\uD800', '\uDFFF'])('rejects text that cannot be exported as XML %#', invalid => {
+    expect(() => compose({ ...options, text: `字${invalid}` })).toThrowError(expect.objectContaining({
+      code: 'INVALID_INPUT', message: expect.stringContaining('XML 1.0 at UTF-16 offset 1'),
+    }));
+  });
 });
 
 describe('constraints and diagnostics', () => {

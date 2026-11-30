@@ -1,5 +1,6 @@
 import { compose, ComposeError, logicalBounds, type CalligraphyDocument, type CompositionStyle } from '@calligraphy-engine/engine';
 import './style.css';
+import { styleControlState } from './style-controls';
 
 const DEFAULT_TEXT = '行到水窮處\n坐看雲起時\n偶然值林叟\n談笑無還期';
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -23,7 +24,7 @@ app.innerHTML = `
         <label for="sizeVariation"><span>字形大小变化 <small>SCALE</small></span><output id="sizeVariation-value"></output></label><input id="sizeVariation" type="range" min="0" max="1" step="0.05" value="0.5">
         <label for="rhythm"><span>疏密节奏 <small>RHYTHM</small></span><output id="rhythm-value"></output></label><input id="rhythm" type="range" min="0" max="1" step="0.05" value="0.5">
       </div>
-      <button id="regenerate" class="primary" type="button">生成另一种章法 <span>↗</span></button>
+      <button id="regenerate" class="primary" type="button"><span id="regenerate-label">生成另一种章法</span><span id="regenerate-arrow" aria-hidden="true">↗</span></button>
       <div class="seed-row"><span>当前种子 <strong id="seed"></strong></span><label class="debug-toggle"><input id="debug" type="checkbox"> 显示辅助线</label></div>
       <p class="control-note">字形来自系统字体，不同设备的显示效果可能有所差异。</p>
     </aside>
@@ -77,12 +78,22 @@ function render(doc: CalligraphyDocument): void {
   paper.replaceChildren(svg);
 }
 function update(): void {
-  for (const id of sliders) get<HTMLOutputElement>(`${id}-value`).value = `${Math.round(Number(get<HTMLInputElement>(id).value) * 100)}%`;
+  const style = document.querySelector<HTMLInputElement>('input[name="style"]:checked')!.value as CompositionStyle;
+  const active = styleControlState(style);
+  for (const id of sliders) {
+    const input = get<HTMLInputElement>(id);
+    input.disabled = !active[id];
+    get<HTMLOutputElement>(`${id}-value`).value = active[id] ? `${Math.round(Number(input.value) * 100)}%` : '不适用';
+  }
+  const regenerate = get<HTMLButtonElement>('regenerate');
+  regenerate.disabled = !active.regenerate;
+  get('regenerate-label').textContent = active.regenerate ? '生成另一种章法' : '当前风格不使用种子';
+  get('regenerate-arrow').hidden = !active.regenerate;
   get('seed').textContent = String(seed);
   try {
     current = compose({
       text: textInput.value, canvas: { width: 800, height: 1100 }, fontSize: 104, margin: 80,
-      style: document.querySelector<HTMLInputElement>('input[name="style"]:checked')!.value as CompositionStyle,
+      style,
       seed, freedom: Number(get<HTMLInputElement>('freedom').value), sizeVariation: Number(get<HTMLInputElement>('sizeVariation').value), rhythm: Number(get<HTMLInputElement>('rhythm').value),
     });
     error.hidden = true;
@@ -108,14 +119,29 @@ function reset(): void {
 }
 app.addEventListener('input', update);
 get('reset').addEventListener('click', reset);
-get('regenerate').addEventListener('click', () => { seed = (seed + 1) >>> 0; update(); });
+get('regenerate').addEventListener('click', () => {
+  if (get<HTMLButtonElement>('regenerate').disabled) return;
+  seed = (seed + 1) >>> 0; update();
+});
 get('export').addEventListener('click', () => {
   if (!current) return;
   const svg = paper.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined;
   if (!svg) return;
   svg.querySelector('[data-debug]')?.remove();
-  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
-  const link = document.createElement('a'); link.href = url; link.download = `calligraphy-${seed}.svg`; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try {
+    const markup = new XMLSerializer().serializeToString(svg);
+    const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml');
+    if (parsed.querySelector('parsererror')) throw new Error('SVG XML validation failed');
+    const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }));
+    try {
+      const link = document.createElement('a'); link.href = url; link.download = `calligraphy-${seed}.svg`; link.click();
+      error.hidden = true;
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  } catch (cause) {
+    error.textContent = `导出失败：${cause instanceof Error ? cause.message : '未知错误'}`;
+    error.hidden = false;
+  }
 });
 reset();

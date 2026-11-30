@@ -5,7 +5,7 @@ import { styleControlState } from './style-controls';
 const DEFAULT_TEXT = '行到水窮處\n坐看雲起時\n偶然值林叟\n談笑無還期';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
-  <header class="topbar"><div class="brand"><span class="brand-mark">章</span><span>CALLIGRAPHY <b>STUDIO</b><small>数字书法 · 章法实验</small></span></div><span class="edition">M2-A / COMPOSITION STUDY</span></header>
+  <header class="topbar"><div class="brand"><span class="brand-mark">章</span><span>CALLIGRAPHY <b>STUDIO</b><small>数字书法 · 章法实验</small></span></div><span class="edition">M2-B / COMPOSITION STUDY</span></header>
   <main class="workspace">
     <aside class="controls" aria-label="章法设置">
       <div class="section-heading"><span>创作设置</span><button id="reset" class="text-button" type="button">恢复默认 ↺</button></div>
@@ -44,7 +44,7 @@ app.innerHTML = `
     <section class="preview" aria-label="作品预览">
       <div class="preview-top"><span>作品预览 <em>PREVIEW</em></span><button id="export" class="text-button" type="button">导出 SVG ↓</button></div>
       <div class="paper-wrap"><div class="paper" id="paper"></div></div>
-      <div class="preview-bottom"><span>自右向左 · 竖排</span><span>CALLIGRAPHY ENGINE / M2-A</span></div>
+      <div class="preview-bottom"><span>自右向左 · 竖排</span><span>CALLIGRAPHY ENGINE / M2-B</span></div>
       <p id="error" role="alert" hidden></p>
     </section>
   </main>`;

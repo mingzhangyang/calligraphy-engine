@@ -6,9 +6,9 @@
 
 ## Status
 
-M1-A builds on the early prototype: deterministic right-to-left vertical columns, three simple composition styles, explicit line breaks, Unicode grapheme segmentation, logical-bound diagnostics, SVG preview and debug guides. The document stores placements; the renderer does not calculate layout. Styles use correlated waves, not independent random jitter. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
+M1-B builds on the early prototype: deterministic right-to-left vertical columns, three simple composition styles, explicit line breaks, Unicode grapheme segmentation, logical-bound diagnostics, SVG preview and debug guides. The document stores placements; the renderer does not calculate layout. Styles use correlated waves, not independent random jitter. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
 
-M1-A adds a glyph provider interface with resource/license metadata and explicit missing-glyph handling, plus SDK SVG and Canvas renderers. No font or concrete provider is bundled. Planned, not yet implemented: font parsing and asset verification, ink geometry and avoidance, global optimization, contextual glyph selection, per-glyph editing/locking, document import and undo/redo. See the [roadmap](docs/ROADMAP.md).
+M1-A adds a glyph provider interface with resource/license metadata and explicit missing-glyph handling, plus SDK SVG and Canvas renderers. No font or concrete provider is bundled. M1-B adds versioned document validation and JSON serialization. Planned, not yet implemented: font parsing and asset verification, ink geometry and avoidance, global optimization, contextual glyph selection, per-glyph editing/locking, document save/load UI and undo/redo. See the [roadmap](docs/ROADMAP.md).
 
 ## Quick start
 
@@ -30,7 +30,7 @@ Open the local Vite URL printed by the last command. Studio runs locally without
 The workspace package is `@calligraphy-engine/engine` (not yet published). Build it with `npm run build -w @calligraphy-engine/engine` and import its public API from a workspace or a local installation:
 
 ```ts
-import { compose, ComposeError, renderSVG } from '@calligraphy-engine/engine';
+import { compose, ComposeError, renderSVG, serializeDocument, deserializeDocument } from '@calligraphy-engine/engine';
 
 try {
   const document = compose({
@@ -42,12 +42,16 @@ try {
     margin: 80,
   });
   const svg = renderSVG(document, { fontFamily: 'serif' });
-  console.log(svg);
+  const saved = serializeDocument(document);
+  const restored = deserializeDocument(saved); // validates without changing positions
+  console.log(svg, restored.glyphs.length);
 } catch (error) {
   if (error instanceof ComposeError) console.error(error.code, error.message);
   else throw error;
 }
 ```
+
+For untrusted objects, `validateDocument` returns a detached snapshot or structured issues. Unknown schema versions are rejected; schema 1 is the first format and has no legacy migration.
 
 The SDK also exports `renderCanvas` for a caller-owned 2D context and `resolveGlyphs` for explicit provider resolution. See [glyph providers](docs/GLYPH-PROVIDERS.md) for missing-glyph and licensing behavior. System-font rendering cannot establish glyph coverage.
 

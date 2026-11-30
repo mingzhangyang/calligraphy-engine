@@ -1,3 +1,6 @@
+import { invalidXmlOffset, segmentColumns, SourceTextError } from './core/text.js';
+import { boundsTolerance } from './core/geometry.js';
+
 /** M0 uses logical em squares, not measured ink. Coordinates are canvas units. */
 export interface Point { x: number; y: number }
 export interface Rect extends Point { width: number; height: number }
@@ -86,20 +89,27 @@ export function logicalBounds(glyph: GlyphPlacement): Rect {
 
 /** Compose explicitly separated columns, in source reading order, right to left. */
 export function compose(options: ComposeOptions): CalligraphyDocument {
-  if (!options || typeof options.text !== 'string' || !options.canvas || typeof options.canvas !== 'object') {
+  if (!options || typeof options !== 'object') {
     throw new ComposeError('INVALID_INPUT', 'text and canvas are required');
   }
-  const { text, canvas } = options;
+  const text = options.text;
+  if (typeof text !== 'string') {
+    throw new ComposeError('INVALID_INPUT', 'text and canvas are required');
+  }
+  const canvas = options.canvas;
+  if (!canvas || typeof canvas !== 'object') {
+    throw new ComposeError('INVALID_INPUT', 'text and canvas are required');
+  }
   const { width: canvasWidth, height: canvasHeight } = canvas;
   numberInRange('canvas.width', canvasWidth, 0, 1_000_000, false);
   numberInRange('canvas.height', canvasHeight, 0, 1_000_000, false);
-  // XML 1.0 cannot represent these code points; /u preserves valid surrogate pairs.
-  const invalidXml = text.match(/[\uD800-\uDFFF\uFFFE\uFFFF]/u);
-  if (invalidXml) throw new ComposeError('INVALID_INPUT', `text contains a character not allowed in XML 1.0 at UTF-16 offset ${invalidXml.index}`);
+  const invalidXml = invalidXmlOffset(text);
+  if (invalidXml !== undefined) throw new ComposeError('INVALID_INPUT', `text contains a character not allowed in XML 1.0 at UTF-16 offset ${invalidXml}`);
   const style = options.style ?? 'formal';
   if (!['formal', 'flowing', 'rhythmic'].includes(style)) throw new ComposeError('INVALID_INPUT', 'unknown composition style');
-  const seed = options.seed ?? 2026;
-  const random = createRandom(seed);
+  const requestedSeed = options.seed ?? 2026;
+  const random = createRandom(requestedSeed);
+  const seed = requestedSeed === 0 ? 0 : requestedSeed;
   const settings: CompositionSettings = {
     fontSize: options.fontSize ?? 96, margin: options.margin ?? 80,
     freedom: options.freedom ?? 0.6, sizeVariation: options.sizeVariation ?? 0.5, rhythm: options.rhythm ?? 0.5,
@@ -109,21 +119,21 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
   numberInRange('freedom', settings.freedom, 0, 1);
   numberInRange('sizeVariation', settings.sizeVariation, 0, 1);
   numberInRange('rhythm', settings.rhythm, 0, 1);
+  // JSON has no distinct negative zero; emit canonical zeros for stable round trips.
+  if (settings.margin === 0) settings.margin = 0;
+  if (settings.freedom === 0) settings.freedom = 0;
+  if (settings.sizeVariation === 0) settings.sizeVariation = 0;
+  if (settings.rhythm === 0) settings.rhythm = 0;
   const width = canvasWidth - 2 * settings.margin;
   const height = canvasHeight - 2 * settings.margin;
   if (width <= 0 || height <= 0) throw new ComposeError('INSUFFICIENT_SPACE', 'margins leave no usable canvas area');
 
   // Segment the original string so sourceIndex remains an exact UTF-16 offset, including CRLF.
-  const columns: { text: string; index: number }[][] = [[]];
-  for (const part of new Intl.Segmenter('und', { granularity: 'grapheme' }).segment(text)) {
-    if (part.segment === '\n' || part.segment === '\r' || part.segment === '\r\n') columns.push([]);
-    else {
-      if (/[^\S\r\n]/u.test(part.segment) && part.segment !== ' ' && part.segment !== '\t' && part.segment !== '\u3000') {
-        throw new ComposeError('INVALID_INPUT', 'unsupported whitespace; use space, ideographic space, tab or newline');
-      }
-      if (/\p{Cc}/u.test(part.segment) && part.segment !== '\t') throw new ComposeError('INVALID_INPUT', 'unsupported control character');
-      columns[columns.length - 1]!.push({ text: part.segment, index: part.index });
-    }
+  let columns;
+  try { columns = segmentColumns(text); }
+  catch (error) {
+    if (error instanceof SourceTextError) throw new ComposeError('INVALID_INPUT', error.message);
+    throw error;
   }
   const glyphs: GlyphPlacement[] = [];
   const columnWidth = width / columns.length;
@@ -139,7 +149,8 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
       const rhythmic = style === 'rhythmic';
       const sizeFactor = 1 + (rhythmic ? 0.24 : flowing ? 0.08 : 0) * settings.sizeVariation * slow;
       const size = settings.fontSize * sizeFactor;
-      const rotation = (flowing ? 7 : rhythmic ? 3 : 0) * settings.freedom * Math.cos(i * 0.58 + phase);
+      const angle = (flowing ? 7 : rhythmic ? 3 : 0) * settings.freedom * Math.cos(i * 0.58 + phase);
+      const rotation = angle === 0 ? 0 : angle;
       const extent = size * (Math.abs(Math.cos(rotation * Math.PI / 180)) + Math.abs(Math.sin(rotation * Math.PI / 180))) / 2;
       const x = center + (flowing ? 0.27 : rhythmic ? 0.1 : 0) * settings.fontSize * settings.freedom * wave;
       const y = cursor + extent;
@@ -148,8 +159,9 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
       // Each column owns a lane: this is conservative logical geometry, never ink collision detection.
       const laneRight = canvasWidth - settings.margin - column * columnWidth;
       const laneLeft = laneRight - columnWidth;
-      const epsilon = 1e-8;
-      if (bounds.x < laneLeft - epsilon || bounds.x + bounds.width > laneRight + epsilon || bounds.y + bounds.height > canvasHeight - settings.margin + epsilon) {
+      const epsilonX = boundsTolerance(canvasWidth);
+      const epsilonY = boundsTolerance(canvasHeight);
+      if (bounds.x < laneLeft - epsilonX || bounds.x + bounds.width > laneRight + epsilonX || bounds.y + bounds.height > canvasHeight - settings.margin + epsilonY) {
         throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} does not fit; enlarge canvas or reduce font size/margins`);
       }
       glyphs.push(glyph);
@@ -166,3 +178,6 @@ export { renderSVG } from './renderers/svg.js';
 export type { RenderOptions } from './renderers/common.js';
 export { renderCanvas } from './adapters/canvas.js';
 export type { CanvasTarget } from './adapters/canvas.js';
+
+export { validateDocument, serializeDocument, deserializeDocument, DocumentError } from './document/codec.js';
+export type { DocumentIssue, DocumentValidationResult } from './document/codec.js';

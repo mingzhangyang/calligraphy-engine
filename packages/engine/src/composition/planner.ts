@@ -1,4 +1,5 @@
 import { ComposeError, type CanvasSpec, type Rect } from '../index.js';
+import { boundsTolerance } from '../core/geometry.js';
 
 export type ArtworkFormat = 'hanging-scroll' | 'square' | 'handscroll' | 'couplet' | 'custom';
 export type ReservationKind = 'inscription' | 'seal';
@@ -38,8 +39,18 @@ export interface PlanningArea {
   reservedRegions: ReservedRegion[];
 }
 function validNumber(value: number): boolean { return Number.isFinite(value); }
-function overlaps(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+function overlaps(a: Rect, b: Rect, canvas: CanvasSpec): boolean {
+  // Treat round-off at touching edges as contact, but do not erase tiny regions.
+  const epsilonX = Math.min(boundsTolerance(canvas.width), a.width / 2, b.width / 2);
+  const epsilonY = Math.min(boundsTolerance(canvas.height), a.height / 2, b.height / 2);
+  return a.x + a.width - b.x > epsilonX && b.x + b.width - a.x > epsilonX
+    && a.y + a.height - b.y > epsilonY && b.y + b.height - a.y > epsilonY;
+}
+
+function candidateEdges(start: number, size: number, edges: number[]): number[] {
+  const end = start + size;
+  // Validated reservation edges may extend past the safe area by round-off only.
+  return [...new Set([start, end, ...edges.map(edge => Math.max(start, Math.min(end, edge)))])].sort((a, b) => a - b);
 }
 
 /** Validate and snapshot the requested frame before trying any layouts. */
@@ -82,30 +93,33 @@ export function preparePlanningArea(options: PlanOptions): PlanningArea {
     const { x, y, width: w, height: h } = sourceRect;
     reservedRegions.push({ id, kind, rect: { x, y, width: w, height: h } });
   }
+  const epsilonX = boundsTolerance(width);
+  const epsilonY = boundsTolerance(height);
+  const canvas = { width, height };
   const ids = new Set<string>();
   for (const region of reservedRegions) {
     const rect = region.rect;
     if (ids.has(region.id)) throw new ComposeError('INVALID_INPUT', `duplicate reserved region id: ${region.id}`);
     ids.add(region.id);
-    if (![rect.x, rect.y, rect.width, rect.height].every(validNumber) || rect.width <= 0 || rect.height <= 0 || rect.x < safeArea.x || rect.y < safeArea.y || rect.x + rect.width > safeArea.x + safeArea.width || rect.y + rect.height > safeArea.y + safeArea.height) throw new ComposeError('INVALID_INPUT', `reserved region ${region.id} must have positive bounds inside the safe area`);
+    if (![rect.x, rect.y, rect.width, rect.height].every(validNumber) || rect.width <= 0 || rect.height <= 0 || rect.x < safeArea.x - epsilonX || rect.y < safeArea.y - epsilonY || rect.x + rect.width > safeArea.x + safeArea.width + epsilonX || rect.y + rect.height > safeArea.y + safeArea.height + epsilonY) throw new ComposeError('INVALID_INPUT', `reserved region ${region.id} must have positive bounds inside the safe area`);
   }
   for (let i = 0; i < reservedRegions.length; i++) for (let j = i + 1; j < reservedRegions.length; j++) {
-    if (overlaps(reservedRegions[i]!.rect, reservedRegions[j]!.rect)) throw new ComposeError('INVALID_INPUT', 'reserved regions must not overlap');
+    if (overlaps(reservedRegions[i]!.rect, reservedRegions[j]!.rect, canvas)) throw new ComposeError('INVALID_INPUT', 'reserved regions must not overlap');
   }
-  return { format, canvas: { width, height }, margins: { top, right, bottom, left }, safeArea, reservedRegions };
+  return { format, canvas, margins: { top, right, bottom, left }, safeArea, reservedRegions };
 }
 
 /** Finite candidate rectangles defined by region edges, largest area first. */
 export function contentCandidates(area: PlanningArea): Rect[] {
   const safe = area.safeArea;
   if (!area.reservedRegions.length) return [{ ...safe }];
-  const xs = [...new Set([safe.x, safe.x + safe.width, ...area.reservedRegions.flatMap(({ rect }) => [rect.x, rect.x + rect.width])])].sort((a, b) => a - b);
-  const ys = [...new Set([safe.y, safe.y + safe.height, ...area.reservedRegions.flatMap(({ rect }) => [rect.y, rect.y + rect.height])])].sort((a, b) => a - b);
+  const xs = candidateEdges(safe.x, safe.width, area.reservedRegions.flatMap(({ rect }) => [rect.x, rect.x + rect.width]));
+  const ys = candidateEdges(safe.y, safe.height, area.reservedRegions.flatMap(({ rect }) => [rect.y, rect.y + rect.height]));
   const result: Rect[] = [];
   for (let l = 0; l < xs.length; l++) for (let r = l + 1; r < xs.length; r++) {
     for (let t = 0; t < ys.length; t++) for (let b = t + 1; b < ys.length; b++) {
       const rect = { x: xs[l]!, y: ys[t]!, width: xs[r]! - xs[l]!, height: ys[b]! - ys[t]! };
-      if (rect.width > 0 && rect.height > 0 && !area.reservedRegions.some(region => overlaps(rect, region.rect))) result.push(rect);
+      if (rect.width > 0 && rect.height > 0 && !area.reservedRegions.some(region => overlaps(rect, region.rect, area.canvas))) result.push(rect);
     }
   }
   result.sort((a, b) => (b.width * b.height - a.width * a.height) || (b.width - a.width) || (b.x - a.x) || (a.y - b.y));

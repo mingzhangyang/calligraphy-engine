@@ -6,7 +6,7 @@
 
 ## Status
 
-M2-A builds on the early prototype: deterministic right-to-left vertical columns, three simple composition styles, explicit line breaks, Unicode grapheme segmentation, logical-bound diagnostics, SVG preview and debug guides. The document stores placements; the renderer does not calculate layout. Styles use correlated waves, not independent random jitter. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
+M2-B builds on the early prototype: deterministic right-to-left vertical columns, three simple composition styles, explicit line breaks, Unicode grapheme segmentation, logical-bound diagnostics, SVG preview and debug guides. A continuous bounded axis guides placement and rotation; a shared smooth signal couples size and spacing. The document stores placements; the renderer does not calculate layout. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
 
 M1-A adds a glyph provider interface with resource/license metadata and explicit missing-glyph handling, plus SDK SVG and Canvas renderers. No font or concrete provider is bundled. M1-B adds versioned document validation and JSON serialization. M2-A adds rectangular artwork presets, global column planning, adjustable margins and explicit inscription/seal reservations. Planned, not yet implemented: font parsing and asset verification, ink geometry and avoidance, global optimization, contextual glyph selection, per-glyph editing/locking, document save/load UI and undo/redo. See the [roadmap](docs/ROADMAP.md).
 
@@ -58,7 +58,7 @@ For untrusted objects, `validateDocument` returns a detached snapshot or structu
 
 The SDK also exports `renderCanvas` for a caller-owned 2D context and `resolveGlyphs` for explicit provider resolution. See [glyph providers](docs/GLYPH-PROVIDERS.md) for missing-glyph and licensing behavior. System-font rendering cannot establish glyph coverage.
 
-For a fixed engine and Unicode segmentation implementation, input and seed reproduce layout. The pure core works in Node and browsers that support `Intl.Segmenter`; rendering is platform-specific and system fonts preclude pixel-identical output. [Document format](docs/DOCUMENT-FORMAT.md) explains coordinate and Unicode conventions.
+For a fixed engine and Unicode segmentation implementation, input and seed reproduce layout. M2-B intentionally changes new compositions and records engine version `0.0.0-m2b`; existing saved placements are preserved. The pure core works in Node and browsers that support `Intl.Segmenter`; rendering is platform-specific and system fonts preclude pixel-identical output. [Document format](docs/DOCUMENT-FORMAT.md) explains coordinate and Unicode conventions.
 
 ## Architecture
 

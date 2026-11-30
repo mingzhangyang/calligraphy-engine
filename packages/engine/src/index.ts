@@ -1,6 +1,7 @@
 import { invalidXmlOffset, segmentColumns, SourceTextError } from './core/text.js';
 import { boundsTolerance } from './core/geometry.js';
 import { allocateColumns, contentCandidates, preparePlanningArea, type ColumnPlan, type CompositionPlan, type PlanOptions } from './composition/planner.js';
+import { createColumnFlow } from './composition/flow.js';
 
 /** M0 uses logical em squares, not measured ink. Coordinates are canvas units. */
 export interface Point { x: number; y: number }
@@ -159,36 +160,59 @@ function layoutComposition(prepared: PreparedComposition, plannedColumns?: reado
     const phase2 = random() * Math.PI * 2;
     const lane = plannedColumns?.[column]?.rect;
     const center = lane ? lane.x + lane.width / 2 : canvasWidth - settings.margin - columnWidth * (column + 0.5);
-    let cursor = lane ? lane.y : settings.margin;
+    const laneTop = lane ? lane.y : settings.margin;
+    const laneRight = lane ? lane.x + lane.width : canvasWidth - settings.margin - column * columnWidth;
+    const laneLeft = lane ? lane.x : laneRight - columnWidth;
+    const laneBottom = lane ? lane.y + lane.height : canvasHeight - settings.margin;
+    const flow = createColumnFlow(style, settings, center, laneTop, laneRight - laneLeft, phase, phase2);
+    let cursor = laneTop;
+    let previousBottom: number | undefined;
     for (const [i, item] of items.entries()) {
-      const wave = Math.sin(i * 0.58 + phase);
-      const slow = Math.sin(i * 0.36 + phase2);
-      const flowing = style === 'flowing';
-      const rhythmic = style === 'rhythmic';
-      const sizeFactor = 1 + (rhythmic ? 0.24 : flowing ? 0.08 : 0) * settings.sizeVariation * slow;
-      const size = settings.fontSize * sizeFactor;
-      const angle = (flowing ? 7 : rhythmic ? 3 : 0) * settings.freedom * Math.cos(i * 0.58 + phase);
-      const rotation = angle === 0 ? 0 : angle;
-      const extent = size * (Math.abs(Math.cos(rotation * Math.PI / 180)) + Math.abs(Math.sin(rotation * Math.PI / 180))) / 2;
-      const x = center + (flowing ? 0.27 : rhythmic ? 0.1 : 0) * settings.fontSize * settings.freedom * wave;
-      const y = cursor + extent;
+      // Find the first center whose transformed logical box starts at or below the cursor.
+      // The signal varies slowly enough that y - extent(y) is strictly increasing.
+      let y: number;
+      if (style === 'formal') {
+        y = cursor + settings.fontSize / 2;
+      } else {
+        let low = cursor;
+        let high = cursor + flow.maxSize * Math.SQRT1_2;
+        if (!(high > cursor)) throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} is too small for canvas coordinate precision`);
+        for (let step = 0; step < 48; step++) {
+          const mid = low + (high - low) / 2;
+          if (mid === low || mid === high) break;
+          if (mid - flow.sample(mid).extent >= cursor) high = mid;
+          else low = mid;
+        }
+        y = high;
+      }
+      const { x, rotation, size, extent } = flow.sample(y);
+      if (!(y > cursor) || !(extent > 0) || ![x, y, rotation, size, extent].every(Number.isFinite)) {
+        throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} cannot be represented at this canvas scale`);
+      }
       const glyph: GlyphPlacement = { id: `g${item.index}`, text: item.text, sourceIndex: item.index, column, x, y, size, rotation, scaleX: 1, scaleY: 1, locked: false };
       const bounds = logicalBounds(glyph);
+      const bottom = bounds.y + bounds.height;
+      // Check the actual rounded bounds, not only the unrounded half-extent.
+      if (!Number.isFinite(bottom) || !(bottom > bounds.y) || (previousBottom !== undefined && !(bounds.y > previousBottom))) {
+        throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} has no representable logical height or separation`);
+      }
       // Each column owns a lane: this is conservative logical geometry, never ink collision detection.
-      const laneRight = lane ? lane.x + lane.width : canvasWidth - settings.margin - column * columnWidth;
-      const laneLeft = lane ? lane.x : laneRight - columnWidth;
-      const laneBottom = lane ? lane.y + lane.height : canvasHeight - settings.margin;
       const epsilonX = boundsTolerance(canvasWidth);
       const epsilonY = boundsTolerance(canvasHeight);
-      if (bounds.x < laneLeft - epsilonX || bounds.x + bounds.width > laneRight + epsilonX || bounds.y + bounds.height > laneBottom + epsilonY) {
+      if (bounds.x < laneLeft - epsilonX || bounds.x + bounds.width > laneRight + epsilonX || bounds.y < laneTop - epsilonY || bounds.y + bounds.height > laneBottom + epsilonY) {
         throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} does not fit; enlarge canvas or reduce font size/margins`);
       }
       glyphs.push(glyph);
-      const gap = settings.fontSize * (0.13 + (rhythmic ? 0.1 * settings.rhythm * Math.sin((i + 0.5) * 0.36 + phase2) : 0));
-      cursor = y + extent + gap;
+      const gap = flow.gap(y + extent);
+      const nextCursor = y + extent + gap;
+      if (i + 1 < items.length && (!Number.isFinite(nextCursor) || !(nextCursor > Math.max(bottom, y + extent)))) {
+        throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} has no representable following gap`);
+      }
+      previousBottom = bottom;
+      cursor = nextCursor;
     }
   }
-  return { schemaVersion: 1, engineVersion: '0.0.0', sourceText: text, seed, canvas: { width: canvasWidth, height: canvasHeight }, style, settings, glyphs };
+  return { schemaVersion: 1, engineVersion: '0.0.0-m2b', sourceText: text, seed, canvas: { width: canvasWidth, height: canvasHeight }, style, settings, glyphs };
 }
 
 

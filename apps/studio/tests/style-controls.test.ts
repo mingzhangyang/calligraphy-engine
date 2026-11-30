@@ -5,8 +5,8 @@ describe('style control availability', () => {
   it('disables all variation controls and regeneration in formal', () => {
     expect(styleControlState('formal')).toEqual({ freedom: false, sizeVariation: false, rhythm: false, regenerate: false });
   });
-  it('disables rhythm only in flowing', () => {
-    expect(styleControlState('flowing')).toEqual({ freedom: true, sizeVariation: true, rhythm: false, regenerate: true });
+  it('enables all variation controls in flowing', () => {
+    expect(styleControlState('flowing')).toEqual({ freedom: true, sizeVariation: true, rhythm: true, regenerate: true });
   });
   it('enables all variation controls in rhythmic', () => {
     expect(styleControlState('rhythmic')).toEqual({ freedom: true, sizeVariation: true, rhythm: true, regenerate: true });

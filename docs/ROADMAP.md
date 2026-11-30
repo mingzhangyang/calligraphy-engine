@@ -1,0 +1,20 @@
+# Roadmap
+
+Each batch is intended as a small, focused PR. Dependencies are prerequisites, not promises of release dates.
+
+| Batch | Goal and scope | Non-goal | Acceptance | Depends on |
+|---|---|---|---|---|
+| M0 | Infrastructure, strict SDK, deterministic vertical composition prototype, SVG Studio and docs | Real ink and editing | Local checks, fixtures, clear diagnostics and usable preview | — |
+| M1-A | Glyph interface and basic renderers; explicit resource metadata and adapters | Outline analysis and shipped font library | Mock provider, missing-glyph behavior and SVG/Canvas contract tests | M0 |
+| M1-B | Harden deterministic layout and versioned document validation/serialization | Full editor or global optimization | Versioned round trips, migration/error tests and reproducibility fixtures | M0, M1-A |
+| M2-A | Global planning and artwork formats, margins and column allocation | Ink-level avoidance | Feasible planning and format fixtures with diagnostics | M1-B |
+| M2-B | Continuous flow and coupled rhythm engine | Multi-objective ink optimizer | Stable smooth axes and rhythm tests/visual comparisons | M2-A |
+| M2-C | Explicit, configurable style system | Claiming objective artistic quality | Distinguishable reproducible presets and documented controls | M2-B |
+| M3-A | Real ink bounds, area, centroid and occupancy masks | Avoidance/optimization | Verified metrics against licensed test assets, precision documented | M1-A, M1-B |
+| M3-B | Mask-based ink avoidance and spatial interleaving | Full aesthetic optimizer | Known overlap/clearance cases and feasible-layout diagnostics | M2-B, M3-A |
+| M3-C | Explainable composition scores and bounded local optimization | Replacing human aesthetic judgment | Objective breakdown, deterministic bounded search and timing measurements | M2-C, M3-B |
+| M4-A | Per-glyph move, scale, rotate and replace with undo/redo | Automatic local recomposition | Editor interaction and document round-trip tests | M1-B, M2-C |
+| M4-B | Locks and constrained local recomposition | Moving locked glyphs to force a solution | Locks remain exact, infeasible cases reported, unaffected region stable | M3-C, M4-A |
+| M4-C | Save/load, exports, documented SDK v0.1.0 release | Advanced historic libraries | Validated versioned documents, clean exports and tested package | M4-B |
+| M5 | Contextual variants, licensed historical glyph libraries and advanced ink appearance | Assuming all assets are redistributable | Provenance, licenses, contextual selection and fallback tests | M3-A, M4-C |
+| M6 | InkPoem and other third-party ecosystem integration via public SDK | Dependency on InkPoem source | Independent integration example and compatibility documentation | M4-C; M5 for advanced glyphs |

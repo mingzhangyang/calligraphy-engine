@@ -1,0 +1,157 @@
+/** M0 uses logical em squares, not measured ink. Coordinates are canvas units. */
+export interface Point { x: number; y: number }
+export interface Rect extends Point { width: number; height: number }
+export interface CanvasSpec { width: number; height: number }
+export type CompositionStyle = 'formal' | 'flowing' | 'rhythmic';
+export interface GlyphPlacement extends Point {
+  id: string;
+  text: string;
+  /** UTF-16 offset into sourceText, always at a grapheme boundary. */
+  sourceIndex: number;
+  variantId?: string;
+  column: number;
+  size: number;
+  /** Clockwise degrees, around (x, y). */
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+  locked: boolean;
+}
+export interface CompositionSettings {
+  fontSize: number;
+  margin: number;
+  freedom: number;
+  sizeVariation: number;
+  rhythm: number;
+}
+export interface CalligraphyDocument {
+  schemaVersion: 1;
+  engineVersion: string;
+  sourceText: string;
+  seed: number;
+  canvas: CanvasSpec;
+  style: CompositionStyle;
+  settings: CompositionSettings;
+  glyphs: GlyphPlacement[];
+}
+export interface ComposeOptions {
+  text: string;
+  canvas: CanvasSpec;
+  style?: CompositionStyle;
+  seed?: number;
+  fontSize?: number;
+  margin?: number;
+  freedom?: number;
+  sizeVariation?: number;
+  rhythm?: number;
+}
+export type ComposeErrorCode = 'INVALID_INPUT' | 'INSUFFICIENT_SPACE';
+export class ComposeError extends Error {
+  constructor(public readonly code: ComposeErrorCode, message: string) {
+    super(message);
+    this.name = 'ComposeError';
+  }
+}
+
+/** Stable 32-bit Mulberry32 generator. */
+export function createRandom(seed: number): () => number {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+    throw new ComposeError('INVALID_INPUT', 'seed must be an unsigned 32-bit integer');
+  }
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let n = state;
+    n = Math.imul(n ^ (n >>> 15), n | 1);
+    n ^= n + Math.imul(n ^ (n >>> 7), n | 61);
+    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function numberInRange(name: string, value: number, min: number, max: number, inclusiveMin = true): void {
+  if (!Number.isFinite(value) || (inclusiveMin ? value < min : value <= min) || value > max) {
+    throw new ComposeError('INVALID_INPUT', `${name} must be finite and ${inclusiveMin ? 'between' : 'greater than'} ${min} and at most ${max}`);
+  }
+}
+
+/** Axis-aligned bounds of the transformed logical em square. */
+export function logicalBounds(glyph: GlyphPlacement): Rect {
+  const angle = glyph.rotation * Math.PI / 180;
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  const width = glyph.size * (glyph.scaleX * cos + glyph.scaleY * sin);
+  const height = glyph.size * (glyph.scaleX * sin + glyph.scaleY * cos);
+  return { x: glyph.x - width / 2, y: glyph.y - height / 2, width, height };
+}
+
+/** Compose explicitly separated columns, in source reading order, right to left. */
+export function compose(options: ComposeOptions): CalligraphyDocument {
+  if (!options || typeof options.text !== 'string' || !options.canvas || typeof options.canvas !== 'object') {
+    throw new ComposeError('INVALID_INPUT', 'text and canvas are required');
+  }
+  const { text, canvas } = options;
+  numberInRange('canvas.width', canvas.width, 0, 1_000_000, false);
+  numberInRange('canvas.height', canvas.height, 0, 1_000_000, false);
+  const style = options.style ?? 'formal';
+  if (!['formal', 'flowing', 'rhythmic'].includes(style)) throw new ComposeError('INVALID_INPUT', 'unknown composition style');
+  const seed = options.seed ?? 2026;
+  const random = createRandom(seed);
+  const settings: CompositionSettings = {
+    fontSize: options.fontSize ?? 96, margin: options.margin ?? 80,
+    freedom: options.freedom ?? 0.6, sizeVariation: options.sizeVariation ?? 0.5, rhythm: options.rhythm ?? 0.5,
+  };
+  numberInRange('fontSize', settings.fontSize, 0, 1_000_000, false);
+  numberInRange('margin', settings.margin, 0, 500_000);
+  numberInRange('freedom', settings.freedom, 0, 1);
+  numberInRange('sizeVariation', settings.sizeVariation, 0, 1);
+  numberInRange('rhythm', settings.rhythm, 0, 1);
+  const width = canvas.width - 2 * settings.margin;
+  const height = canvas.height - 2 * settings.margin;
+  if (width <= 0 || height <= 0) throw new ComposeError('INSUFFICIENT_SPACE', 'margins leave no usable canvas area');
+
+  // Segment the original string so sourceIndex remains an exact UTF-16 offset, including CRLF.
+  const columns: { text: string; index: number }[][] = [[]];
+  for (const part of new Intl.Segmenter('und', { granularity: 'grapheme' }).segment(text)) {
+    if (part.segment === '\n' || part.segment === '\r' || part.segment === '\r\n') columns.push([]);
+    else {
+      if (/[^\S\r\n]/u.test(part.segment) && part.segment !== ' ' && part.segment !== '\t' && part.segment !== '\u3000') {
+        throw new ComposeError('INVALID_INPUT', 'unsupported whitespace; use space, ideographic space, tab or newline');
+      }
+      if (/\p{Cc}/u.test(part.segment) && part.segment !== '\t') throw new ComposeError('INVALID_INPUT', 'unsupported control character');
+      columns[columns.length - 1]!.push({ text: part.segment, index: part.index });
+    }
+  }
+  const glyphs: GlyphPlacement[] = [];
+  const columnWidth = width / columns.length;
+  for (const [column, items] of columns.entries()) {
+    const phase = random() * Math.PI * 2;
+    const phase2 = random() * Math.PI * 2;
+    const center = canvas.width - settings.margin - columnWidth * (column + 0.5);
+    let cursor = settings.margin;
+    for (const [i, item] of items.entries()) {
+      const wave = Math.sin(i * 0.58 + phase);
+      const slow = Math.sin(i * 0.36 + phase2);
+      const flowing = style === 'flowing';
+      const rhythmic = style === 'rhythmic';
+      const sizeFactor = 1 + (rhythmic ? 0.24 : flowing ? 0.08 : 0) * settings.sizeVariation * slow;
+      const size = settings.fontSize * sizeFactor;
+      const rotation = (flowing ? 7 : rhythmic ? 3 : 0) * settings.freedom * Math.cos(i * 0.58 + phase);
+      const extent = size * (Math.abs(Math.cos(rotation * Math.PI / 180)) + Math.abs(Math.sin(rotation * Math.PI / 180))) / 2;
+      const x = center + (flowing ? 0.27 : rhythmic ? 0.1 : 0) * settings.fontSize * settings.freedom * wave;
+      const y = cursor + extent;
+      const glyph: GlyphPlacement = { id: `g${item.index}`, text: item.text, sourceIndex: item.index, column, x, y, size, rotation, scaleX: 1, scaleY: 1, locked: false };
+      const bounds = logicalBounds(glyph);
+      // Each column owns a lane: this is conservative logical geometry, never ink collision detection.
+      const laneRight = canvas.width - settings.margin - column * columnWidth;
+      const laneLeft = laneRight - columnWidth;
+      const epsilon = 1e-8;
+      if (bounds.x < laneLeft - epsilon || bounds.x + bounds.width > laneRight + epsilon || bounds.y + bounds.height > canvas.height - settings.margin + epsilon) {
+        throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} does not fit; enlarge canvas or reduce font size/margins`);
+      }
+      glyphs.push(glyph);
+      const gap = settings.fontSize * (0.13 + (rhythmic ? 0.1 * settings.rhythm * Math.sin((i + 0.5) * 0.36 + phase2) : 0));
+      cursor = y + extent + gap;
+    }
+  }
+  return { schemaVersion: 1, engineVersion: '0.0.0', sourceText: text, seed, canvas: { ...canvas }, style, settings, glyphs };
+}

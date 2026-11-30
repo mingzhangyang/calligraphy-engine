@@ -32,3 +32,11 @@ M0 excludes brush strokes, font outline parsing, ink collision, aesthetic optimi
 - Core SDK ≤50 KiB gzip, excluding fonts and optional parsers. `npm run build` reports unminified engine ESM gzip reproducibly with Node's zlib; this is a conservative single-entry size indicator, not a browser bundle guarantee.
 - After assets are ready, ≤200 ms for a typical ≤100-character composition on desktop; editing target 60 FPS; future ordinary local optimization ≤100 ms.
 - No large Chinese font or unnecessary asset on first load; no required server runtime. M0 does not yet benchmark these timing targets.
+
+## Longer-term SDK and Studio direction
+
+The proposed public API may grow to include `createEngine`, `composeVariants`, `reflow`, `updateGlyph`, `evaluate`, `validate`, `serialize`, `deserialize`, `renderSVG` and `renderCanvas`. These are design candidates, not implemented M0 exports or frozen signatures. Keep module boundaries purposeful: split core, document, geometry, glyph, composition, styles, rendering and adapters as they become necessary, rather than scaffolding empty directories. Use npm ESM with declarations, Vitest, and later browser interaction tests (for example, Playwright).
+
+Studio should keep the artwork central: warm-white or light paper, deep ink, restrained controls and responsive desktop/mobile presentation. Planned formats include hanging scrolls, square compositions, handscrolls, couplets and fans; plan main text, inscriptions and seal regions explicitly. Candidate compositions, per-glyph transforms, variant replacement, locks, local reflow, undo/redo and JSON/SVG/PNG export should be introduced in the roadmap batches. Static hosting is an option; there is no required backend. Do not duplicate InkPoem's poetry library, background templates or sharing system. Keep the layout and brush/ink representation separate.
+
+See [the original M0 implementation brief](M0.md) and the [roadmap](ROADMAP.md) for scope and acceptance criteria.

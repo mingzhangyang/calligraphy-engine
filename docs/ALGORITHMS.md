@@ -10,14 +10,18 @@ Hard constraints are preservation of source graphemes and reading order, canvas 
 
 ## Technical path
 
-1. **Global planning:** choose format, margins, columns, reading direction and candidate regions using text length and canvas aspect. Reserve space for seals and inscriptions only when modeled explicitly.
+1. **Global planning:** choose format, margins, columns, reading direction and candidate regions using text length and canvas aspect. Support unequal column lengths without stretching short columns to fill the artwork. Reserve space for seals and inscriptions only when modeled explicitly.
 2. **Continuous axes:** represent each column by a bounded spline or low-frequency path, use tangent/curvature for placement and orientation, and constrain continuity between neighbors and column separation.
-3. **Correlated rhythm:** produce reproducible, band-limited or autoregressive sequences for scale and advance, coupled to axis phase and local context; avoid independent jitter. Keep minimum clearance and order hard constraints.
+3. **Correlated rhythm:** produce reproducible, band-limited or autoregressive sequences for scale and advance, coupled to axis phase, local context, visual ink weight and semantic pauses where available; avoid independent jitter. Keep minimum clearance and order hard constraints.
 4. **Visual weight:** normalize ink area and centroid by em size, account for per-glyph mass and transform to canvas coordinates. Blank/unknown glyphs need explicit fallback confidence.
 5. **Occupancy collisions:** rasterize ink into resolution-identified masks in glyph coordinates, transform into a shared grid and test intersections or distances with explicit precision and padding. Broad-phase bounding boxes precede narrow-phase mask tests. Never confuse logical boxes with actual ink.
 6. **Negative space:** analyze connected whitespace and gaps between neighboring masks; reward varied but intentional breathing room and avoid unwanted isolated holes. Weight by direction and context.
-7. **Global and local optimization:** produce a feasible initial layout, evaluate multiple soft objectives and use bounded, deterministic candidate search or optimization. Expose costs/weights and run budgets; do not imply a scalar score is artistic truth.
+7. **Global and local optimization:** produce a feasible initial layout, evaluate multiple soft objectives and use bounded, deterministic candidate search or optimization. Expose flow, rhythm, balance, harmony, negative-space, collision and stability components, costs/weights and run budgets; do not imply a scalar score is artistic truth.
 8. **Locked local recomposition:** freeze locked transforms exactly; preserve source order and boundaries; optimize an affected neighborhood with stable outside anchors. Report infeasibility without moving locks or silently discarding text.
 9. **Contextual variants:** retrieve licensed variants with stable identities and provenance, then rank their shapes against neighbors, rhythm and remaining whitespace. Search jointly with placement under bounded cost and a seeded tie-breaker; missing variants use an explicit fallback.
 
 Test determinism, feasibility, adversarial glyphs and locks as well as fixed visual examples. Compare actual visual outcomes with human feedback; no aesthetic proxy substitutes for it.
+
+## Future style system (M2-C)
+
+Styles describe composition independently of the selected font. Target six distinct presets: formal (端庄), spacious (疏朗), flowing (飘逸), rhythmic (跌宕), archaic (古拙) and unrestrained (奔放). Candidate controls include `axisDrift`, `sizeVariation`, `spacingVariation`, `rotationRange`, `aspectVariation`, `rhythmStrength`, `alignmentStrength`, `interlocking`, `asymmetry` and `whitespace`; specialized rules and weights can be introduced as needed. These names are design candidates, not additional M0 API fields. M0 supports only the three existing styles and controls described above.

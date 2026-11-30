@@ -15,3 +15,7 @@ CRLF, CR and LF each start the next column, including leading, trailing and cons
 ## Versions and serialization
 
 JSON serialization preserves the document as data; all emitted numeric fields are finite and sizes positive. The schema version describes the data contract and will require explicit validation/migrations when it changes. `engineVersion` identifies the layout implementation, independent of schema version; a seed alone is insufficient to reproduce across algorithm or Unicode-version changes. Future glyph resources require independent IDs, revisions and content hashes: document schema and engine versions do not version external assets. A stored placement is the authoritative layout, so renderers must not recompute it. Resolve missing resources explicitly, never silently change a variant. M0 only tests JSON round trips and ships no import validator.
+
+## Planned extensions (not part of schema 1)
+
+Future documents may include explicit versioned `resources` and `decorations` for font/glyph assets, inscriptions and seals. These are not required or emitted by M0. Define validation and migration rules before extending the schema; test finite coordinates, positive dimensions/scales, valid bounds, preserved source graphemes and reading order, and serialization round trips. The engine must not silently drop, duplicate or reorder source text.

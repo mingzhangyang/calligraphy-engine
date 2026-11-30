@@ -11,4 +11,7 @@ describe('style control availability', () => {
   it('enables all variation controls in rhythmic', () => {
     expect(styleControlState('rhythmic')).toEqual({ freedom: true, sizeVariation: true, rhythm: true, regenerate: true });
   });
+  it.each(['spacious', 'archaic', 'unrestrained'] as const)('enables the controls used by %s', style => {
+    expect(styleControlState(style)).toEqual({ freedom: true, sizeVariation: true, rhythm: true, regenerate: true });
+  });
 });

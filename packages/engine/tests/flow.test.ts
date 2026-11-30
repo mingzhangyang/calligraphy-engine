@@ -64,7 +64,7 @@ describe('continuous flow and coupled rhythm', () => {
 
   it('identifies new layouts while preserving stored placements from the previous engine', () => {
     const doc = compose({ ...options, text: '山水', style: 'flowing' });
-    expect(doc.engineVersion).toBe('0.0.0-m2b');
+    expect(doc.engineVersion).toBe('0.0.0-m2c');
     const old = { ...doc, engineVersion: '0.0.0', glyphs: doc.glyphs.map(glyph => ({ ...glyph, x: glyph.x + 5 })) };
     expect(deserializeDocument(serializeDocument(old))).toEqual(old);
   });

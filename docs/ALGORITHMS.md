@@ -19,7 +19,7 @@ Each column gets two deterministic Mulberry32 phases, including empty columns. A
 
 The same `p` controls size at each glyph center and the gap at its lower logical edge. Size modulation is at most 0.08 em in flowing and 0.24 em in rhythmic, scaled by `sizeVariation`. The base gap is 0.13 em, with modulation of at most 0.04 em in flowing and 0.10 em in rhythmic, scaled by `rhythm`; it is always positive. Formal remains straight, uniform and independent of these controls and the seed. Studio enables the rhythm control for flowing as well as rhythmic.
 
-Because size and rotation depend on the actual center, a bounded bisection finds the first center where the rotated logical box clears the previous cursor. The specified signal and amplitudes make `y - extent(y)` strictly increasing. Bounds and spacing use rotated em squares, not ink, and each column stays in its own lane. Non-representable geometry or a placement outside the lane fails explicitly. This is a deterministic geometric model, not a semantic pause detector, ink-weight model or aesthetic optimizer. Its output changes the old M0 layouts; `engineVersion` is `0.0.0-m2b` on new documents while schema 1 stored positions continue to load without re-composition.
+Because size and rotation depend on the actual center, a bounded bisection finds the first center where the rotated logical box clears the previous cursor. The specified signal and amplitudes make `y - extent(y)` strictly increasing. Bounds and spacing use rotated em squares, not ink, and each column stays in its own lane. Non-representable geometry or a placement outside the lane fails explicitly. This is a deterministic geometric model, not a semantic pause detector, ink-weight model or aesthetic optimizer. M2-B changed the old M0 layouts and identified its documents as `0.0.0-m2b`; stored positions continue to load without re-composition.
 
 ## Hard and soft constraints
 
@@ -39,6 +39,26 @@ Hard constraints are preservation of source graphemes and reading order, canvas 
 
 Test determinism, feasibility, adversarial glyphs and locks as well as fixed visual examples. Compare actual visual outcomes with human feedback; no aesthetic proxy substitutes for it.
 
-## Future style system (M2-C)
+## M2-C style system
 
-Styles describe composition independently of the selected font. Target six distinct presets: formal (端庄), spacious (疏朗), flowing (飘逸), rhythmic (跌宕), archaic (古拙) and unrestrained (奔放). Candidate controls include `axisDrift`, `sizeVariation`, `spacingVariation`, `rotationRange`, `aspectVariation`, `rhythmStrength`, `alignmentStrength`, `interlocking`, `asymmetry` and `whitespace`; specialized rules and weights can be introduced as needed. These names are design candidates, not additional M0 API fields. M0 supports only the three existing styles and controls described above.
+Styles control composition independently of font selection. `STYLE_NAMES` and immutable `STYLE_PRESETS` expose six named profiles: formal (端庄), spacious (疏朗), flowing (飘逸), rhythmic (跌宕), archaic (古拙) and unrestrained (奔放). Names describe intended visual tendencies, not guarantees of artistic quality. The original three preset values preserve M2-B geometry for the same inputs and runtime.
+
+| Preset | Axis drift | Size variation | Spacing variation | Base spacing |
+|---|---:|---:|---:|---:|
+| formal | 0 | 0 | 0 | 0.13 |
+| spacious | 0.04 | 0.04 | 0.02 | 0.30 |
+| flowing | 0.27 | 0.08 | 0.04 | 0.13 |
+| rhythmic | 0.10 | 0.24 | 0.10 | 0.13 |
+| archaic | 0.07 | 0.14 | 0.04 | 0.22 |
+| unrestrained | 0.32 | 0.30 | 0.12 | 0.16 |
+
+`compose` and `composeArtwork` accept a `styleProfile` object containing any subset of these values; omitted fields use the selected preset. Values are finite and bounded; invalid or unknown fields produce `INVALID_INPUT`. Schema 2 saves the full resolved profile alongside the existing settings.
+
+| Profile field | Range | Effect |
+|---|---:|---|
+| `axisDrift` | 0–0.35 em | Maximum axis amplitude before multiplying by `freedom`; lane width can reduce it. |
+| `sizeVariation` | 0–0.30 | Maximum fractional size modulation, multiplied by the existing `settings.sizeVariation`. |
+| `spacingVariation` | 0–0.12 em | Maximum gap modulation, multiplied by `rhythm`. |
+| `baseSpacing` | 0.13–0.40 em | Unmodulated gap; even maximum variation leaves a positive gap. |
+
+The existing `freedom`, `sizeVariation` and `rhythm` inputs remain independent multipliers in [0,1]. Overrides can change even formal's default zero variation. Studio exposes the six presets, these multipliers and base spacing; choosing a preset resets base spacing to its default. Other profile fields can be overridden through the SDK. No aspect-ratio, ink, interlocking or aesthetic scoring controls are claimed in this batch.

@@ -1,6 +1,7 @@
 import { invalidXmlOffset, segmentColumns, SourceTextError } from '../core/text.js';
 import { boundsTolerance } from '../core/geometry.js';
-import { logicalBounds, type CalligraphyDocument, type CompositionStyle, type GlyphPlacement } from '../index.js';
+import { logicalBounds, type CalligraphyDocument, type CalligraphyDocumentV2, type CompositionStyle, type LegacyCompositionStyle, type GlyphPlacement, type StyleProfile } from '../index.js';
+import { STYLE_NAMES, STYLE_PROFILE_RANGES } from '../composition/styles.js';
 
 export interface DocumentIssue {
   code: 'INVALID_TYPE' | 'INVALID_VALUE' | 'UNKNOWN_FIELD' | 'UNSUPPORTED_VERSION' | 'TEXT_MISMATCH' | 'DUPLICATE_ID' | 'OUT_OF_BOUNDS' | 'INVALID_JSON';
@@ -20,7 +21,7 @@ export class DocumentError extends Error {
 
 type Fields = Map<string, unknown>;
 
-/** Validate and snapshot schema 1 without invoking user-defined getters or toJSON methods. */
+/** Validate and snapshot schema 1 or 2 without invoking user-defined getters or toJSON methods. */
 export function validateDocument(input: unknown): DocumentValidationResult {
   const issues: DocumentIssue[] = [];
   const issue = (code: DocumentIssue['code'], path: string, message: string) => { issues.push({ code, path, message }); };
@@ -84,18 +85,21 @@ export function validateDocument(input: unknown): DocumentValidationResult {
   const positive = (value: number) => value > 0;
   const unit = (value: number) => value >= 0 && value <= 1;
   try {
-    const root = record(input, '$', ['schemaVersion', 'engineVersion', 'sourceText', 'seed', 'canvas', 'style', 'settings', 'glyphs']);
+    const root = record(input, '$', ['schemaVersion', 'engineVersion', 'sourceText', 'seed', 'canvas', 'style', 'settings', 'glyphs'], ['styleProfile']);
     if (!root) return { valid: false, issues };
     const version = number(root, 'schemaVersion', '$', value => Number.isSafeInteger(value) && value >= 0, 'expected a non-negative integer schema version');
-    if (version !== undefined && version !== 1) {
-      issue('UNSUPPORTED_VERSION', '$.schemaVersion', `schema version ${version} is unsupported; only version 1 is available`);
+    if (version !== undefined && version !== 1 && version !== 2) {
+      issue('UNSUPPORTED_VERSION', '$.schemaVersion', `schema version ${version} is unsupported; versions 1 and 2 are available`);
       return { valid: false, issues };
     }
+    if (version === 1 && root.has('styleProfile')) issue('UNKNOWN_FIELD', '$.styleProfile', 'schema 1 does not include a style profile');
+    if (version === 2 && !root.has('styleProfile')) issue('INVALID_TYPE', '$.styleProfile', 'missing required field');
     const engineVersion = string(root, 'engineVersion', '$');
     const sourceText = string(root, 'sourceText', '$', true);
     const seed = number(root, 'seed', '$', value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff, 'expected an unsigned 32-bit integer');
     const style = string(root, 'style', '$');
-    if (style !== undefined && !['formal', 'flowing', 'rhythmic'].includes(style)) issue('INVALID_VALUE', '$.style', 'unknown composition style');
+    const knownStyles: readonly string[] = version === 1 ? ['formal', 'flowing', 'rhythmic'] : STYLE_NAMES;
+    if (style !== undefined && !knownStyles.includes(style)) issue('INVALID_VALUE', '$.style', 'unknown composition style');
     const canvas = root.has('canvas') ? record(root.get('canvas'), '$.canvas', ['width', 'height']) : undefined;
     const width = number(canvas, 'width', '$.canvas', value => positive(value) && value <= 1_000_000, 'expected a finite number in (0, 1000000]');
     const height = number(canvas, 'height', '$.canvas', value => positive(value) && value <= 1_000_000, 'expected a finite number in (0, 1000000]');
@@ -105,6 +109,21 @@ export function validateDocument(input: unknown): DocumentValidationResult {
     const freedom = number(settings, 'freedom', '$.settings', unit, 'expected a finite number in [0, 1]');
     const sizeVariation = number(settings, 'sizeVariation', '$.settings', unit, 'expected a finite number in [0, 1]');
     const rhythm = number(settings, 'rhythm', '$.settings', unit, 'expected a finite number in [0, 1]');
+    let styleProfile: StyleProfile | null = null;
+    if (version === 2 && root.has('styleProfile') && root.get('styleProfile') !== null) {
+      const fields = record(root.get('styleProfile'), '$.styleProfile', ['axisDrift', 'sizeVariation', 'spacingVariation', 'baseSpacing']);
+      const readProfile = (key: keyof StyleProfile) => {
+        const [min, max] = STYLE_PROFILE_RANGES[key];
+        return number(fields, key, '$.styleProfile', value => value >= min && value <= max, `expected a finite number in [${min}, ${max}]`);
+      };
+      const axisDrift = readProfile('axisDrift');
+      const profileSize = readProfile('sizeVariation');
+      const spacingVariation = readProfile('spacingVariation');
+      const baseSpacing = readProfile('baseSpacing');
+      if (axisDrift !== undefined && profileSize !== undefined && spacingVariation !== undefined && baseSpacing !== undefined) {
+        styleProfile = { axisDrift, sizeVariation: profileSize, spacingVariation, baseSpacing };
+      }
+    }
     if (width !== undefined && height !== undefined && margin !== undefined && (width - 2 * margin <= 0 || height - 2 * margin <= 0)) issue('INVALID_VALUE', '$.settings.margin', 'margins leave no usable canvas area');
     const entries = root.has('glyphs') ? array(root.get('glyphs'), '$.glyphs') : undefined;
     const glyphs: GlyphPlacement[] = [];
@@ -131,11 +150,11 @@ export function validateDocument(input: unknown): DocumentValidationResult {
       }
     }
     if (issues.length) return { valid: false, issues };
-    const document: CalligraphyDocument = {
-      schemaVersion: 1, engineVersion: engineVersion!, sourceText: sourceText!, seed: seed!,
-      canvas: { width: width!, height: height! }, style: style as CompositionStyle,
-      settings: { fontSize: fontSize!, margin: margin!, freedom: freedom!, sizeVariation: sizeVariation!, rhythm: rhythm! }, glyphs,
-    };
+    const common = { engineVersion: engineVersion!, sourceText: sourceText!, seed: seed!, canvas: { width: width!, height: height! } };
+    const documentSettings = { fontSize: fontSize!, margin: margin!, freedom: freedom!, sizeVariation: sizeVariation!, rhythm: rhythm! };
+    const document: CalligraphyDocument = version === 1
+      ? { schemaVersion: 1, ...common, style: style as LegacyCompositionStyle, settings: documentSettings, glyphs }
+      : { schemaVersion: 2, ...common, style: style as CompositionStyle, settings: documentSettings, styleProfile, glyphs };
     const invalidXml = invalidXmlOffset(document.sourceText);
     if (invalidXml !== undefined) issue('INVALID_VALUE', '$.sourceText', `character not allowed in XML 1.0 at UTF-16 offset ${invalidXml}`);
     let expected: { text: string; index: number; column: number }[] = [];
@@ -209,7 +228,7 @@ function hasDuplicateKeys(json: string): boolean {
   return false;
 }
 
-/** Parse schema 1; unsupported historical/future versions are rejected, not guessed. */
+/** Parse known versions without silently changing saved positions or version. */
 export function deserializeDocument(json: string): CalligraphyDocument {
   if (typeof json !== 'string') throw new DocumentError([{ code: 'INVALID_JSON', path: '$', message: 'expected a JSON string' }]);
   let input: unknown;
@@ -219,4 +238,13 @@ export function deserializeDocument(json: string): CalligraphyDocument {
   const result = validateDocument(input);
   if (!result.valid) throw new DocumentError(result.issues);
   return result.document;
+}
+
+/** Explicitly upgrade schema 1 without inventing a missing historical style profile. */
+export function migrateDocument(input: unknown): CalligraphyDocumentV2 {
+  const result = validateDocument(input);
+  if (!result.valid) throw new DocumentError(result.issues);
+  const document = result.document;
+  if (document.schemaVersion === 2) return document;
+  return { ...document, schemaVersion: 2, styleProfile: null };
 }

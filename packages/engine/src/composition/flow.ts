@@ -1,4 +1,5 @@
-import type { CompositionSettings, CompositionStyle } from '../index.js';
+import type { CompositionSettings } from '../index.js';
+import type { StyleProfile } from './styles.js';
 
 interface FlowSample {
   x: number;
@@ -9,15 +10,13 @@ interface FlowSample {
 
 /** A bounded, continuously differentiable axis and a shared rhythm signal. */
 export function createColumnFlow(
-  style: CompositionStyle, settings: CompositionSettings, center: number, top: number,
+  profile: StyleProfile, settings: CompositionSettings, center: number, top: number,
   laneWidth: number, phase: number, phase2: number,
 ) {
-  const flowing = style === 'flowing';
-  const rhythmic = style === 'rhythmic';
-  const scaleStrength = rhythmic ? 0.24 : flowing ? 0.08 : 0;
-  const gapStrength = rhythmic ? 0.1 : flowing ? 0.04 : 0;
+  const scaleStrength = profile.sizeVariation;
+  const gapStrength = profile.spacingVariation;
   const maxSize = settings.fontSize * (1 + scaleStrength * settings.sizeVariation);
-  const desiredDrift = settings.fontSize * settings.freedom * (flowing ? 0.27 : rhythmic ? 0.1 : 0);
+  const desiredDrift = settings.fontSize * settings.freedom * profile.axisDrift;
 
   // Bound the whole path against the widest possible rotated glyph, not just sampled points.
   // If a lane is narrower still, suppress drift and check the actual glyphs individually.
@@ -48,9 +47,10 @@ export function createColumnFlow(
 
   return {
     maxSize,
+    uniformGlyphs: drift === 0 && scaleStrength * settings.sizeVariation === 0,
     sample,
     gap(y: number) {
-      return settings.fontSize * (0.13 + gapStrength * settings.rhythm * waves(y).pulse);
+      return settings.fontSize * (profile.baseSpacing + gapStrength * settings.rhythm * waves(y).pulse);
     },
   };
 }

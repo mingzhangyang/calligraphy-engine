@@ -57,6 +57,16 @@ describe('text and document', () => {
     expect([widthReads, heightReads]).toEqual([1, 1]);
     expect(JSON.parse(JSON.stringify(doc))).toEqual(doc);
   });
+  it('snapshots getter-backed text and canvas options exactly once', () => {
+    let textReads = 0; let canvasReads = 0;
+    const input: ComposeOptions = {
+      ...options,
+      get text() { textReads++; return textReads === 1 ? options.text : 'changed'; },
+      get canvas() { canvasReads++; return canvasReads === 1 ? options.canvas : { width: 1, height: 1 }; },
+    };
+    expect(compose(input)).toEqual(compose(options));
+    expect([textReads, canvasReads]).toEqual([1, 1]);
+  });
   it('does not copy extra or cyclic canvas metadata into the document', () => {
     const metadata: { self?: unknown } = {};
     metadata.self = metadata;
@@ -89,6 +99,7 @@ describe('constraints and diagnostics', () => {
     for (const input of [
       { canvas: { width: 1, height: 1 } },
       { canvas: { width: 100, height: 1000000 }, margin: 0 },
+      { text: '山', canvas: { width: 1e-12, height: 1e-12 }, margin: 0, fontSize: 1e-8 },
       { text: '一'.repeat(100) },
       { text: '一\n二\n三\n四\n五\n六\n七\n八\n九' },
     ]) expect(() => compose({ ...options, ...input })).toThrowError(expect.objectContaining({ code: 'INSUFFICIENT_SPACE' }));

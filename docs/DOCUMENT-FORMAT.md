@@ -14,7 +14,7 @@ CRLF, CR and LF each start the next column, including leading, trailing and cons
 
 ## Versions and serialization
 
-JSON serialization preserves the document as data; all emitted numeric fields are finite and sizes positive. The schema version describes the data contract and will require explicit validation/migrations when it changes. `engineVersion` identifies the layout implementation, independent of schema version; a seed alone is insufficient to reproduce across algorithm or Unicode-version changes. Future glyph resources require independent IDs, revisions and content hashes: document schema and engine versions do not version external assets. A stored placement is the authoritative layout, so renderers must not recompute it. Resolve missing resources explicitly, never silently change a variant. M0 only tests JSON round trips and ships no import validator.
+JSON serialization preserves the document as data; all emitted numeric fields are finite and sizes positive. The schema version describes the data contract and will require explicit validation/migrations when it changes. `engineVersion` identifies the layout implementation, independent of schema version; a seed alone is insufficient to reproduce across algorithm or Unicode-version changes. M1-A provider resolutions carry independent resource IDs, revisions and content hashes, but schema 1 does not store the full reference: document schema and engine versions do not version external assets. A stored placement is the authoritative layout, so renderers must not recompute it. Resolve missing resources explicitly, never silently change a variant. M0 only tests JSON round trips and ships no import validator.
 
 ## Planned extensions (not part of schema 1)
 

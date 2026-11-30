@@ -1,6 +1,6 @@
 # Roadmap
 
-Each batch is intended as a small, focused PR. Dependencies are prerequisites, not promises of release dates. M0 was merged in [PR #1](https://github.com/mingzhangyang/calligraphy-engine/pull/1); later batches remain planned. See [the original M0 brief](M0.md) for its initial acceptance targets, not a certification that every target was verified.
+Each batch is intended as a small, focused PR. Dependencies are prerequisites, not promises of release dates. M0 was merged in [PR #1](https://github.com/mingzhangyang/calligraphy-engine/pull/1); M1-A is implemented in this batch; M1-B and later batches remain planned. See [the original M0 brief](M0.md) for its initial acceptance targets, not a certification that every target was verified.
 
 | Batch | Goal and scope | Non-goal | Acceptance | Depends on |
 |---|---|---|---|---|

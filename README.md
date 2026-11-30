@@ -6,9 +6,9 @@
 
 ## Status
 
-M0 is an early prototype: deterministic right-to-left vertical columns, three simple composition styles, explicit line breaks, Unicode grapheme segmentation, logical-bound diagnostics, SVG preview and debug guides. The document stores placements; the renderer does not calculate layout. Styles use correlated waves, not independent random jitter. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
+M1-A builds on the early prototype: deterministic right-to-left vertical columns, three simple composition styles, explicit line breaks, Unicode grapheme segmentation, logical-bound diagnostics, SVG preview and debug guides. The document stores placements; the renderer does not calculate layout. Styles use correlated waves, not independent random jitter. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
 
-Planned, not yet implemented: real glyph providers and asset licensing, ink geometry and avoidance, global optimization, glyph variants, per-glyph editing/locking, document import and undo/redo. See the [roadmap](docs/ROADMAP.md).
+M1-A adds a glyph provider interface with resource/license metadata and explicit missing-glyph handling, plus SDK SVG and Canvas renderers. No font or concrete provider is bundled. Planned, not yet implemented: font parsing and asset verification, ink geometry and avoidance, global optimization, contextual glyph selection, per-glyph editing/locking, document import and undo/redo. See the [roadmap](docs/ROADMAP.md).
 
 ## Quick start
 
@@ -30,7 +30,7 @@ Open the local Vite URL printed by the last command. Studio runs locally without
 The workspace package is `@calligraphy-engine/engine` (not yet published). Build it with `npm run build -w @calligraphy-engine/engine` and import its public API from a workspace or a local installation:
 
 ```ts
-import { compose, ComposeError } from '@calligraphy-engine/engine';
+import { compose, ComposeError, renderSVG } from '@calligraphy-engine/engine';
 
 try {
   const document = compose({
@@ -41,12 +41,15 @@ try {
     fontSize: 96,
     margin: 80,
   });
-  console.log(document.glyphs);
+  const svg = renderSVG(document, { fontFamily: 'serif' });
+  console.log(svg);
 } catch (error) {
   if (error instanceof ComposeError) console.error(error.code, error.message);
   else throw error;
 }
 ```
+
+The SDK also exports `renderCanvas` for a caller-owned 2D context and `resolveGlyphs` for explicit provider resolution. See [glyph providers](docs/GLYPH-PROVIDERS.md) for missing-glyph and licensing behavior. System-font rendering cannot establish glyph coverage.
 
 For a fixed engine and Unicode segmentation implementation, input and seed reproduce layout. The pure core works in Node and browsers that support `Intl.Segmenter`; rendering is platform-specific and system fonts preclude pixel-identical output. [Document format](docs/DOCUMENT-FORMAT.md) explains coordinate and Unicode conventions.
 
@@ -54,8 +57,8 @@ For a fixed engine and Unicode segmentation implementation, input and seed repro
 
 `text + settings → engine composition → document → Studio SVG`
 
-The framework-independent SDK owns layout and data; Studio consumes its public API. Future glyph providers, renderers and editors depend on documented contracts, not on Studio or InkPoem. Read [design](docs/DESIGN.md), [algorithms](docs/ALGORITHMS.md), and [glyph providers](docs/GLYPH-PROVIDERS.md). Fixed samples for future visual regression live in `fixtures/`.
+The framework-independent SDK owns layout and data; Studio consumes its public API. Providers, renderers and future editors depend on documented contracts, not on Studio or InkPoem. Read [design](docs/DESIGN.md), [algorithms](docs/ALGORITHMS.md), and [glyph providers](docs/GLYPH-PROVIDERS.md). Fixed samples for future visual regression live in `fixtures/`.
 
 ## License
 
-Code is [MIT](LICENSE). Fonts and other artistic assets require separate licenses. No fonts or historical glyphs are distributed in M0.
+Code is [MIT](LICENSE). Fonts and other artistic assets require separate licenses. No fonts or historical glyphs are distributed.

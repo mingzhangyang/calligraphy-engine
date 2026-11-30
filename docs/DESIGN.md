@@ -7,15 +7,15 @@ Calligraphy Engine is a generative Chinese calligraphy composition SDK: it turns
 ## Principles and boundaries
 
 - TypeScript strict, small npm workspaces, reproducible seeded algorithms; explainable stages before complex optimization.
-- The SDK is framework-agnostic, runs in Node and browsers, and its core has no DOM, Canvas or browser globals. System fonts are used only by the Studio SVG adapter; no remote model, backend, InkPoem code, or bundled font is required.
+- The SDK is framework-agnostic, runs in Node and browsers, and its core has no DOM, Canvas or browser globals. The SDK renderers and Studio can use caller-selected system fonts; no remote model, backend, InkPoem code, or bundled font is required.
 - Document, glyph resources, composition, rendering and editing have separate responsibilities. The renderer consumes placements; it must not calculate a new composition. Future browser-specific I/O, font measurement and Canvas operations belong in adapters, not the core.
-- M0 has a pure `compose` API and logical bounds helper. It has no actual glyph provider, ink analysis, optimizer, editable locks, or engine-level rendering API. Studio owns the prototype SVG renderer, controls and debug overlay. Export removes the overlay.
+- M1-A adds a provider contract, explicit missing-glyph resolution, a pure SVG serializer and a Canvas adapter. Studio uses the public SVG renderer and owns controls and debug overlay; export removes the overlay. No concrete font provider, ink analysis, optimizer or editable locks are implemented.
 
 ## Dependency direction and flow
 
 `text + canvas + settings + seed → segment → plan columns → correlated flow / rhythm → logical-bound checks → document → renderer / editor`
 
-The document is the common interchange object. Composition will depend on document types and abstract glyph metadata, never the other way around. A future Glyph Engine will obtain versioned variants, ink bounds, area, centroid and occupancy masks via `GlyphProvider`. It will own provenance and licenses. A future Composition Engine separates global planning, continuous flow, rhythmic sizing/spacing, spatial harmony, collision checks and multi-objective optimization. Renderers (SVG, Canvas, PNG) consume the same document and resource references; browser adapters bridge platform APIs. Editing commands will change document placements or request a constrained local/global recomposition, with undo/redo owned by an editing layer. Nothing in Studio is required by the SDK.
+The document is the common interchange object. Composition will depend on document types and abstract glyph metadata, never the other way around. The M1-A `GlyphProvider` describes font-backed variants with resource and license metadata; a later Glyph Engine will add ink bounds, area, centroid and occupancy masks. Applications remain responsible for checking provenance and licenses. A future Composition Engine separates global planning, continuous flow, rhythmic sizing/spacing, spatial harmony, collision checks and multi-objective optimization. SVG and Canvas renderers consume the same stored placements and optional resolution; the Canvas adapter receives a caller-owned context. PNG and portable asset loading are future work. Editing commands will change document placements or request a constrained local/global recomposition, with undo/redo owned by an editing layer. Nothing in Studio is required by the SDK.
 
 Third-party applications, including a future InkPoem integration, call versioned public SDK interfaces and supply their own assets and adapters. No dependency on third-party application source or runtime is permitted.
 
@@ -29,14 +29,18 @@ M0 excludes brush strokes, font outline parsing, ink collision, aesthetic optimi
 
 ## Initial performance budgets (targets, not measured guarantees)
 
-- Core SDK ≤50 KiB gzip, excluding fonts and optional parsers. `npm run build` reports unminified engine ESM gzip reproducibly with Node's zlib; this is a conservative single-entry size indicator, not a browser bundle guarantee.
+- Core SDK ≤50 KiB gzip, excluding fonts and optional parsers. `npm run build` reports the gzip size of all unminified engine ESM modules concatenated in sorted path order using Node's zlib; this is a repeatable size proxy, not a browser bundle guarantee.
 - After assets are ready, ≤200 ms for a typical ≤100-character composition on desktop; editing target 60 FPS; future ordinary local optimization ≤100 ms.
 - No large Chinese font or unnecessary asset on first load; no required server runtime. M0 does not yet benchmark these timing targets.
 
 ## Longer-term SDK and Studio direction
 
-The proposed public API may grow to include `createEngine`, `composeVariants`, `reflow`, `updateGlyph`, `evaluate`, `validate`, `serialize`, `deserialize`, `renderSVG` and `renderCanvas`. These are design candidates, not implemented M0 exports or frozen signatures. Keep module boundaries purposeful: split core, document, geometry, glyph, composition, styles, rendering and adapters as they become necessary, rather than scaffolding empty directories. Use npm ESM with declarations, Vitest, and later browser interaction tests (for example, Playwright).
+The proposed public API may grow to include `createEngine`, `composeVariants`, `reflow`, `updateGlyph`, `evaluate`, `validate`, `serialize` and `deserialize`. These remain design candidates; `renderSVG` and `renderCanvas` are implemented in M1-A but their early APIs are not yet frozen. Keep module boundaries purposeful: split core, document, geometry, glyph, composition, styles, rendering and adapters as they become necessary, rather than scaffolding empty directories. Use npm ESM with declarations, Vitest, and later browser interaction tests (for example, Playwright).
 
 Studio should keep the artwork central: warm-white or light paper, deep ink, restrained controls and responsive desktop/mobile presentation. Planned formats include hanging scrolls, square compositions, handscrolls, couplets and fans; plan main text, inscriptions and seal regions explicitly. Candidate compositions, per-glyph transforms, variant replacement, locks, local reflow, undo/redo and JSON/SVG/PNG export should be introduced in the roadmap batches. Static hosting is an option; there is no required backend. Do not duplicate InkPoem's poetry library, background templates or sharing system. Keep the layout and brush/ink representation separate.
 
 See [the original M0 implementation brief](M0.md) and the [roadmap](ROADMAP.md) for scope and acceptance criteria.
+
+## M1-A rendering decisions
+
+`renderSVG(document, options)` emits SVG as a string without DOM globals. `renderCanvas(document, context, options)` is a small structural adapter: it does not create a canvas, access browser globals, clear or resize the target, or set device pixel ratio. Callers prepare the context and font availability. Both use the document's existing center, rotation, scale and reading order; neither runs layout. They validate finite geometry and resolution alignment, but are not complete document validators. Canvas uses `middle` baseline and SVG uses `central`; browser/font metrics can differ, so geometric transform equivalence does not imply pixel-identical output. Fonts are external, coverage is unknown in the system-font path, and missing provider glyphs require an explicit error or fallback.

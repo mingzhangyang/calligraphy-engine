@@ -159,3 +159,10 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
   }
   return { schemaVersion: 1, engineVersion: '0.0.0', sourceText: text, seed, canvas: { width: canvasWidth, height: canvasHeight }, style, settings, glyphs };
 }
+
+export { resolveGlyphs, MissingGlyphError } from './glyph/provider.js';
+export type { GlyphProvider, GlyphRequest, GlyphVariant, GlyphResourceRef, GlyphLicense, GlyphResolution, ResolvedGlyph, MissingGlyph, ResolveGlyphOptions } from './glyph/provider.js';
+export { renderSVG } from './renderers/svg.js';
+export type { RenderOptions } from './renderers/common.js';
+export { renderCanvas } from './adapters/canvas.js';
+export type { CanvasTarget } from './adapters/canvas.js';

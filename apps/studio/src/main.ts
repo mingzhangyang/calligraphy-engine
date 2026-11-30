@@ -1,4 +1,4 @@
-import { compose, ComposeError, logicalBounds, type CalligraphyDocument, type CompositionStyle } from '@calligraphy-engine/engine';
+import { compose, ComposeError, logicalBounds, renderSVG, type CalligraphyDocument, type CompositionStyle } from '@calligraphy-engine/engine';
 import './style.css';
 import { styleControlState } from './style-controls';
 
@@ -51,15 +51,12 @@ function element<K extends keyof SVGElementTagNameMap>(name: K, attributes: Reco
   return node;
 }
 function render(doc: CalligraphyDocument): void {
-  const svg = element('svg', { viewBox: `0 0 ${doc.canvas.width} ${doc.canvas.height}`, role: 'img', 'aria-label': '竖排书法作品预览', xmlns: svgNamespace });
-  svg.append(element('rect', { x: 0, y: 0, width: doc.canvas.width, height: doc.canvas.height, fill: '#f8f5ec' }));
-  const ink = element('g', { fill: '#282622', 'font-family': 'Kaiti SC, STKaiti, KaiTi, FangSong, serif', 'text-anchor': 'middle', 'dominant-baseline': 'central' });
-  for (const glyph of doc.glyphs) {
-    const node = element('text', { x: glyph.x, y: glyph.y, 'font-size': glyph.size, transform: `rotate(${glyph.rotation} ${glyph.x} ${glyph.y}) translate(${glyph.x} ${glyph.y}) scale(${glyph.scaleX} ${glyph.scaleY}) translate(${-glyph.x} ${-glyph.y})`, 'xml:space': 'preserve' });
-    node.textContent = glyph.text;
-    ink.append(node);
-  }
-  svg.append(ink);
+  const markup = renderSVG(doc, { fontFamily: 'Kaiti SC, STKaiti, KaiTi, FangSong, serif' });
+  const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml');
+  if (parsed.querySelector('parsererror')) throw new Error('SVG XML validation failed');
+  const svg = document.importNode(parsed.documentElement, true) as unknown as SVGSVGElement;
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', '竖排书法作品预览');
   if (debug.checked) {
     const guides = element('g', { 'data-debug': 'true', fill: 'none', stroke: '#a56850', 'stroke-width': 1.5, opacity: 0.75, 'pointer-events': 'none' });
     const m = doc.settings.margin;

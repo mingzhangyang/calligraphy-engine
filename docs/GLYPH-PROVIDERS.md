@@ -1,19 +1,28 @@
-# Glyph providers (design, not yet implemented)
+# Glyph providers
 
-A future platform-neutral provider returns immutable glyph metadata/assets rather than drawing directly. A minimal conceptual contract:
+M1-A exports a platform-neutral `GlyphProvider` and a resolver. No font, historical glyph library, font parser, ink analysis or concrete resource provider ships with the SDK. A provider supplies an ordered list of font-backed variants for a grapheme and collection:
 
 ```ts
-interface GlyphRequest { grapheme: string; collectionId: string }
-interface GlyphRef { providerId: string; collectionId: string; resourceId: string; revision: string; contentHash: string }
-interface GlyphMetrics { bounds: Rect; inkArea: number; centroid: Point; mask?: { width: number; height: number; data: Uint8Array } }
-interface GlyphVariant { ref: GlyphRef; metrics?: GlyphMetrics; licenseId: string }
-interface GlyphProvider { list(request: GlyphRequest): Promise<readonly GlyphVariant[]> }
+interface GlyphProvider {
+  id: string;
+  list(request: { grapheme: string; collectionId: string }): Promise<readonly GlyphVariant[]>;
+}
 ```
 
-This sketch is not an M0 public API. Coordinates/normalization, mask encoding, asset retrieval and failure types will be specified with implementation. Metrics must declare units, precision and provenance; a missing mask is unknown, not empty ink. Provider IDs and collection/resource IDs are scoped and stable; immutable content hashes identify exact bytes, revision tracks source updates. A document should pin selected variant references and hashes so replacing a resource does not silently alter work.
+Each variant contains a `ref` (`providerId`, `collectionId`, `resourceId`, `revision`, `contentHash`), a `license` (`id`, `source`, optional `attribution`), and a `fontFamily`. All identifying fields and license source must be nonempty; provider and collection IDs must match the request. Metadata is supplied by the provider: the SDK does **not** verify hashes, provenance, font coverage or licensing rights. The application must verify permissions for use, modification, extraction and redistribution separately. Art and font licenses are independent of the MIT code license. No license identifier alone grants rights.
 
-Providers may wrap OpenType fonts, individual historical rubbings, SVG paths, transparent bitmaps, or user libraries. A browser adapter may parse/decode using platform APIs; the core depends only on abstract data. Fonts and art assets have their own licenses, attribution and redistribution restrictions, independent of the MIT code license. Record source, author, license text/URL, permitted uses and modification/redistribution terms. Never assume a public image or system font permits redistribution or commercial use.
+The application must load/register the corresponding font and ensure its family and shaping actually produce the requested grapheme and variant. Rendering with a family name is not proof of a glyph's existence: the system may silently use another font. M1-A cannot inspect font coverage or force a specific OpenType alternate; a provider may only advertise variants it can map to usable font families. The returned resource metadata is an ephemeral resolution, not embedded artwork or a pinned version in schema 1 documents. A future document format will need full immutable refs and verified content hashes for portable replay.
 
-For missing glyphs, return an explicit empty result/diagnostic and let the caller select a documented fallback; never drop or replace text silently. Cache by provider/collection/resource/revision/content hash plus analysis parameters; invalidate on bytes, mask resolution or algorithm changes. Enforce memory limits, avoid caching unlicensed assets beyond allowed terms, and keep resources local unless a user supplies a provider that does otherwise. M0 uses system font rendering only; it bundles no font and cannot ensure identical shapes between devices.
+## Resolution and missing glyphs
 
-Future asset variants may carry vector artwork or transparent bitmap artwork, together with ink aspect ratio and density derived from documented metrics. The provider sketch above is the conceptual contract; exact asset and analysis interfaces remain an implementation decision. Review font-outline extraction/export and commercial-use rights separately from font availability, and use only appropriately licensed test assets.
+```ts
+const resolution = await resolveGlyphs(document, provider, { collectionId: 'my-library' });
+const svg = renderSVG(document, { resolution });
+renderCanvas(document, canvasContext, { resolution });
+```
+
+`resolveGlyphs` queries in document order and caches each distinct grapheme only for that call. The first returned variant is selected unless `placement.variantId` requests a `resourceId`; providers must return a stable preference order. An empty result or absent requested ID produces a `MissingGlyphError` containing every unresolved placement, source offset and reason. Provider exceptions propagate. Missing spaces also require an explicit provider result or fallback; slots are never silently removed.
+
+An application may explicitly pass `fallbackFontFamily` to `resolveGlyphs`. The returned `missing` diagnostics still identify every fallback and each affected `glyphs` entry is marked `fallback: true`. Fallback font coverage remains unknown. Renderers reject a stale/incomplete resolution or a pinned variant without an explicit resolution. Without any provider resolution, rendering uses a caller-selected system font (default `serif`) and **cannot diagnose missing system glyphs**. This is the route used by Studio.
+
+Persistent caches are deferred. A future cache must include provider/collection/resource/revision/content hash and analysis parameters, enforce resource licenses and memory limits, and invalidate when bytes, analysis version or mask resolution change. Future providers may wrap OpenType, individual historical rubbings, SVG paths, transparent bitmaps or user libraries. M3-A will specify ink bounds, area, centroid and occupancy masks with units, precision and provenance; an absent mask means unknown, not empty ink. Browser decoding belongs in adapters, with no required network service.

@@ -36,8 +36,11 @@ export interface MissingGlyph {
 export interface ResolvedGlyph {
   placementId: string;
   text: string;
+  sourceIndex: number;
+  /** Original variant request, not the selected resource ID. */
+  requestedVariantId: string | undefined;
   fontFamily: string;
-  /** False only when a caller explicitly requested a fallback. */
+  /** True only when a caller explicitly requested a fallback. */
   fallback: boolean;
   ref?: GlyphResourceRef;
   license?: GlyphLicense;
@@ -58,25 +61,31 @@ export interface ResolveGlyphOptions {
   fallbackFontFamily?: string;
 }
 
-/** Resolve in reading order; cache lookups only for the duration of this call. */
+/** Resolve a snapshot in reading order; cache lookups only for the duration of this call. */
 export async function resolveGlyphs(
   document: CalligraphyDocument,
   provider: GlyphProvider,
   options: ResolveGlyphOptions,
 ): Promise<GlyphResolution> {
-  if (!provider.id || !options.collectionId || (options.fallbackFontFamily !== undefined && !options.fallbackFontFamily.trim())) {
+  const providerId = provider.id;
+  const { collectionId, fallbackFontFamily } = options;
+  if (!providerId || !collectionId || (fallbackFontFamily !== undefined && !fallbackFontFamily.trim())) {
     throw new TypeError('provider id, collection id, and any fallback font family must be non-empty');
   }
+  // Capture every request before the first await: callers may edit the document in place.
+  const placements = document.glyphs.map(({ id, text, sourceIndex, variantId }) => ({ id, text, sourceIndex, variantId }));
+  const list = provider.list.bind(provider);
   const cache = new Map<string, readonly GlyphVariant[]>();
   const glyphs: ResolvedGlyph[] = [];
   const missing: MissingGlyph[] = [];
-  for (const placement of document.glyphs) {
+  for (const placement of placements) {
+    const identity = { placementId: placement.id, text: placement.text, sourceIndex: placement.sourceIndex, requestedVariantId: placement.variantId };
     let variants = cache.get(placement.text);
     if (!variants) {
-      variants = await provider.list({ grapheme: placement.text, collectionId: options.collectionId });
+      variants = await list({ grapheme: placement.text, collectionId });
       for (const variant of variants) {
         const ref = variant.ref;
-        if (ref.providerId !== provider.id || ref.collectionId !== options.collectionId || !ref.resourceId || !ref.revision || !ref.contentHash || !variant.license.id || !variant.license.source || !variant.fontFamily.trim()) {
+        if (ref.providerId !== providerId || ref.collectionId !== collectionId || !ref.resourceId || !ref.revision || !ref.contentHash || !variant.license.id || !variant.license.source || !variant.fontFamily.trim()) {
           throw new TypeError('provider returned incomplete or mismatched glyph metadata');
         }
       }
@@ -84,14 +93,14 @@ export async function resolveGlyphs(
     }
     const variant = placement.variantId === undefined ? variants[0] : variants.find(item => item.ref.resourceId === placement.variantId);
     if (variant) {
-      glyphs.push({ placementId: placement.id, text: placement.text, fontFamily: variant.fontFamily, fallback: false, ref: { ...variant.ref }, license: { ...variant.license } });
+      glyphs.push({ ...identity, fontFamily: variant.fontFamily, fallback: false, ref: { ...variant.ref }, license: { ...variant.license } });
     } else {
       const issue: MissingGlyph = { placementId: placement.id, text: placement.text, sourceIndex: placement.sourceIndex, reason: placement.variantId === undefined ? 'missing-glyph' : 'missing-variant' };
       if (placement.variantId !== undefined) issue.variantId = placement.variantId;
       missing.push(issue);
-      if (options.fallbackFontFamily !== undefined) glyphs.push({ placementId: placement.id, text: placement.text, fontFamily: options.fallbackFontFamily, fallback: true });
+      if (fallbackFontFamily !== undefined) glyphs.push({ ...identity, fontFamily: fallbackFontFamily, fallback: true });
     }
   }
-  if (missing.length && options.fallbackFontFamily === undefined) throw new MissingGlyphError(missing);
+  if (missing.length && fallbackFontFamily === undefined) throw new MissingGlyphError(missing);
   return { glyphs, missing };
 }

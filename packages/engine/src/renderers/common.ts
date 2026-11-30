@@ -25,10 +25,11 @@ export function renderFonts(document: CalligraphyDocument, options: RenderOption
     if (options.resolution.glyphs.length !== document.glyphs.length) throw new TypeError('glyph resolution does not match document');
     return document.glyphs.map((glyph, index) => {
       const item = options.resolution!.glyphs[index];
-      if (!item || item.placementId !== glyph.id || item.text !== glyph.text || !item.fontFamily.trim()) {
+      if (!item || item.placementId !== glyph.id || item.text !== glyph.text || item.sourceIndex !== glyph.sourceIndex || !item.fontFamily.trim()) {
         throw new TypeError('glyph resolution does not match document');
       }
-      if (glyph.variantId !== undefined && !item.fallback && item.ref?.resourceId !== glyph.variantId) {
+      if (item.requestedVariantId !== glyph.variantId ||
+          (glyph.variantId !== undefined && !item.fallback && item.ref?.resourceId !== glyph.variantId)) {
         throw new TypeError('glyph resolution does not match requested variant');
       }
       return item.fontFamily;

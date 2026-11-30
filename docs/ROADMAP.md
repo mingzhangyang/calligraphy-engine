@@ -1,6 +1,6 @@
 # Roadmap
 
-Each batch is intended as a small, focused PR. Dependencies are prerequisites, not promises of release dates. M0 was merged in [PR #1](https://github.com/mingzhangyang/calligraphy-engine/pull/1); M1-A was merged in [PR #3](https://github.com/mingzhangyang/calligraphy-engine/pull/3); M1-B is implemented in this batch; M2-A and later batches remain planned. See [the original M0 brief](M0.md) for its initial acceptance targets, not a certification that every target was verified.
+Each batch is intended as a small, focused PR. Dependencies are prerequisites, not promises of release dates. M0 was merged in [PR #1](https://github.com/mingzhangyang/calligraphy-engine/pull/1); M1-A was merged in [PR #3](https://github.com/mingzhangyang/calligraphy-engine/pull/3); M1-B was merged in [PR #4](https://github.com/mingzhangyang/calligraphy-engine/pull/4); M2-A is implemented in this batch; M2-B and later batches remain planned. See [the original M0 brief](M0.md) for its initial acceptance targets, not a certification that every target was verified.
 
 | Batch | Goal and scope | Non-goal | Acceptance | Depends on |
 |---|---|---|---|---|
@@ -22,3 +22,5 @@ Each batch is intended as a small, focused PR. Dependencies are prerequisites, n
 Visual regression coverage should grow from the existing five- and seven-character poem, couplet and uneven-column fixtures to regulated verse, ci poetry, classical prose, repeated graphemes and mixed traditional/simplified Chinese. Pair human visual assessment with automated hard-constraint tests.
 
 The fixed layout vectors in `fixtures/reproducibility.json` cover the four visual samples in all three styles. Coordinates, sizes and rotations are rounded to six decimals for comparison; source order and metadata are checked exactly. Run `npm run fixtures:reproducibility` only after an intentional algorithm change, then review the resulting vectors and visual samples in the PR. The current Unicode/ICU segmentation and floating-point implementation remain part of the reproducibility assumption.
+
+`fixtures/planning-samples.json` records five format/reservation examples and their six-decimal plans and glyph positions. After an intentional planning change, run `npm run fixtures:planning` and review both the resulting vectors and visual output.

@@ -1,5 +1,6 @@
 import { invalidXmlOffset, segmentColumns, SourceTextError } from './core/text.js';
 import { boundsTolerance } from './core/geometry.js';
+import { allocateColumns, contentCandidates, preparePlanningArea, type ColumnPlan, type CompositionPlan, type PlanOptions } from './composition/planner.js';
 
 /** M0 uses logical em squares, not measured ink. Coordinates are canvas units. */
 export interface Point { x: number; y: number }
@@ -88,7 +89,17 @@ export function logicalBounds(glyph: GlyphPlacement): Rect {
 }
 
 /** Compose explicitly separated columns, in source reading order, right to left. */
-export function compose(options: ComposeOptions): CalligraphyDocument {
+interface PreparedComposition {
+  text: string;
+  canvasWidth: number;
+  canvasHeight: number;
+  style: CompositionStyle;
+  seed: number;
+  settings: CompositionSettings;
+  columns: ReturnType<typeof segmentColumns>;
+}
+
+function prepareComposition(options: ComposeOptions): PreparedComposition {
   if (!options || typeof options !== 'object') {
     throw new ComposeError('INVALID_INPUT', 'text and canvas are required');
   }
@@ -108,7 +119,7 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
   const style = options.style ?? 'formal';
   if (!['formal', 'flowing', 'rhythmic'].includes(style)) throw new ComposeError('INVALID_INPUT', 'unknown composition style');
   const requestedSeed = options.seed ?? 2026;
-  const random = createRandom(requestedSeed);
+  createRandom(requestedSeed); // validate once before planning any candidates
   const seed = requestedSeed === 0 ? 0 : requestedSeed;
   const settings: CompositionSettings = {
     fontSize: options.fontSize ?? 96, margin: options.margin ?? 80,
@@ -135,13 +146,20 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
     if (error instanceof SourceTextError) throw new ComposeError('INVALID_INPUT', error.message);
     throw error;
   }
+  return { text, canvasWidth, canvasHeight, style, seed, settings, columns };
+}
+
+function layoutComposition(prepared: PreparedComposition, plannedColumns?: readonly ColumnPlan[]): CalligraphyDocument {
+  const { text, canvasWidth, canvasHeight, style, seed, settings, columns } = prepared;
+  const random = createRandom(seed);
   const glyphs: GlyphPlacement[] = [];
-  const columnWidth = width / columns.length;
+  const columnWidth = (canvasWidth - 2 * settings.margin) / columns.length;
   for (const [column, items] of columns.entries()) {
     const phase = random() * Math.PI * 2;
     const phase2 = random() * Math.PI * 2;
-    const center = canvasWidth - settings.margin - columnWidth * (column + 0.5);
-    let cursor = settings.margin;
+    const lane = plannedColumns?.[column]?.rect;
+    const center = lane ? lane.x + lane.width / 2 : canvasWidth - settings.margin - columnWidth * (column + 0.5);
+    let cursor = lane ? lane.y : settings.margin;
     for (const [i, item] of items.entries()) {
       const wave = Math.sin(i * 0.58 + phase);
       const slow = Math.sin(i * 0.36 + phase2);
@@ -157,11 +175,12 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
       const glyph: GlyphPlacement = { id: `g${item.index}`, text: item.text, sourceIndex: item.index, column, x, y, size, rotation, scaleX: 1, scaleY: 1, locked: false };
       const bounds = logicalBounds(glyph);
       // Each column owns a lane: this is conservative logical geometry, never ink collision detection.
-      const laneRight = canvasWidth - settings.margin - column * columnWidth;
-      const laneLeft = laneRight - columnWidth;
+      const laneRight = lane ? lane.x + lane.width : canvasWidth - settings.margin - column * columnWidth;
+      const laneLeft = lane ? lane.x : laneRight - columnWidth;
+      const laneBottom = lane ? lane.y + lane.height : canvasHeight - settings.margin;
       const epsilonX = boundsTolerance(canvasWidth);
       const epsilonY = boundsTolerance(canvasHeight);
-      if (bounds.x < laneLeft - epsilonX || bounds.x + bounds.width > laneRight + epsilonX || bounds.y + bounds.height > canvasHeight - settings.margin + epsilonY) {
+      if (bounds.x < laneLeft - epsilonX || bounds.x + bounds.width > laneRight + epsilonX || bounds.y + bounds.height > laneBottom + epsilonY) {
         throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} does not fit; enlarge canvas or reduce font size/margins`);
       }
       glyphs.push(glyph);
@@ -171,6 +190,50 @@ export function compose(options: ComposeOptions): CalligraphyDocument {
   }
   return { schemaVersion: 1, engineVersion: '0.0.0', sourceText: text, seed, canvas: { width: canvasWidth, height: canvasHeight }, style, settings, glyphs };
 }
+
+
+/** Compose with the original uniform-margin layout. */
+export function compose(options: ComposeOptions): CalligraphyDocument {
+  return layoutComposition(prepareComposition(options));
+}
+
+export interface ArtworkOptions extends Omit<ComposeOptions, 'canvas' | 'margin'>, PlanOptions {}
+export interface ArtworkComposition { document: CalligraphyDocument; plan: CompositionPlan }
+
+/** Plan a format and explicit blank regions, then compose in a feasible set of lanes. */
+export function composeArtwork(options: ArtworkOptions): ArtworkComposition {
+  if (!options || typeof options !== 'object') throw new ComposeError('INVALID_INPUT', 'artwork options are required');
+  const { text, style, seed, fontSize, freedom, sizeVariation, rhythm } = options;
+  const area = preparePlanningArea(options);
+  const margin = Math.min(area.margins.top, area.margins.right, area.margins.bottom, area.margins.left);
+  const composeOptions: ComposeOptions = { text, canvas: area.canvas, margin };
+  if (style !== undefined) composeOptions.style = style;
+  if (seed !== undefined) composeOptions.seed = seed;
+  if (fontSize !== undefined) composeOptions.fontSize = fontSize;
+  if (freedom !== undefined) composeOptions.freedom = freedom;
+  if (sizeVariation !== undefined) composeOptions.sizeVariation = sizeVariation;
+  if (rhythm !== undefined) composeOptions.rhythm = rhythm;
+  const prepared = prepareComposition(composeOptions);
+  const counts = prepared.columns.map(column => column.length);
+  // Validate format-specific column rules even if there is no candidate area.
+  allocateColumns(area.format, area.safeArea, counts);
+  let reason = 'no unobstructed area is available';
+  let sawFailure = false;
+  for (const contentArea of contentCandidates(area)) {
+    try {
+      const columns = allocateColumns(area.format, contentArea, counts);
+      const document = layoutComposition(prepared, columns);
+      return { document, plan: { ...area, contentArea, columns } };
+    } catch (error) {
+      if (!(error instanceof ComposeError) || error.code !== 'INSUFFICIENT_SPACE') throw error;
+      if (!sawFailure) reason = error.message;
+      sawFailure = true;
+    }
+  }
+  throw new ComposeError('INSUFFICIENT_SPACE', `no feasible main text area: ${reason}`);
+}
+
+export type { ArtworkFormat, ReservationKind, Margins, ReservedRegion, ColumnPlan, CompositionPlan, PlanOptions } from './composition/planner.js';
 
 export { resolveGlyphs, MissingGlyphError } from './glyph/provider.js';
 export type { GlyphProvider, GlyphRequest, GlyphVariant, GlyphResourceRef, GlyphLicense, GlyphResolution, ResolvedGlyph, MissingGlyph, ResolveGlyphOptions } from './glyph/provider.js';

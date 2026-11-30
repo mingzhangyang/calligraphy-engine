@@ -6,9 +6,9 @@
 
 ## Status
 
-M1-B builds on the early prototype: deterministic right-to-left vertical columns, three simple composition styles, explicit line breaks, Unicode grapheme segmentation, logical-bound diagnostics, SVG preview and debug guides. The document stores placements; the renderer does not calculate layout. Styles use correlated waves, not independent random jitter. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
+M2-A builds on the early prototype: deterministic right-to-left vertical columns, three simple composition styles, explicit line breaks, Unicode grapheme segmentation, logical-bound diagnostics, SVG preview and debug guides. The document stores placements; the renderer does not calculate layout. Styles use correlated waves, not independent random jitter. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
 
-M1-A adds a glyph provider interface with resource/license metadata and explicit missing-glyph handling, plus SDK SVG and Canvas renderers. No font or concrete provider is bundled. M1-B adds versioned document validation and JSON serialization. Planned, not yet implemented: font parsing and asset verification, ink geometry and avoidance, global optimization, contextual glyph selection, per-glyph editing/locking, document save/load UI and undo/redo. See the [roadmap](docs/ROADMAP.md).
+M1-A adds a glyph provider interface with resource/license metadata and explicit missing-glyph handling, plus SDK SVG and Canvas renderers. No font or concrete provider is bundled. M1-B adds versioned document validation and JSON serialization. M2-A adds rectangular artwork presets, global column planning, adjustable margins and explicit inscription/seal reservations. Planned, not yet implemented: font parsing and asset verification, ink geometry and avoidance, global optimization, contextual glyph selection, per-glyph editing/locking, document save/load UI and undo/redo. See the [roadmap](docs/ROADMAP.md).
 
 ## Quick start
 
@@ -23,33 +23,36 @@ npm run build
 npm run dev
 ```
 
-Open the local Vite URL printed by the last command. Studio runs locally without a backend or remote model. Enter text; each explicit line becomes a column read top-to-bottom, right-to-left. Choose a style, adjust the controls and seed, inspect debug guides, or export a clean SVG. Overlong columns produce a diagnostic; M0 does not auto-wrap or shrink.
+Open the local Vite URL printed by the last command. Studio runs locally without a backend or remote model. Enter text; each explicit line becomes a column read top-to-bottom, right-to-left. Choose an artwork format and style, adjust margins, size, reservations and seed, inspect debug guides, or export a clean SVG. The couplet preset requires two non-empty lines. Overlong columns produce a diagnostic; M0 does not auto-wrap or shrink.
 
 ## SDK
 
 The workspace package is `@calligraphy-engine/engine` (not yet published). Build it with `npm run build -w @calligraphy-engine/engine` and import its public API from a workspace or a local installation:
 
 ```ts
-import { compose, ComposeError, renderSVG, serializeDocument, deserializeDocument } from '@calligraphy-engine/engine';
+import { composeArtwork, ComposeError, renderSVG, serializeDocument, deserializeDocument } from '@calligraphy-engine/engine';
 
 try {
-  const document = compose({
+  const { document, plan } = composeArtwork({
     text: '行到水窮處\n坐看雲起時',
-    canvas: { width: 800, height: 1200 },
+    format: 'hanging-scroll',
+    reserve: ['inscription', 'seal'],
     style: 'flowing',
     seed: 2026,
     fontSize: 96,
-    margin: 80,
+    margins: { top: 80, right: 80, bottom: 80, left: 80 },
   });
   const svg = renderSVG(document, { fontFamily: 'serif' });
   const saved = serializeDocument(document);
   const restored = deserializeDocument(saved); // validates without changing positions
-  console.log(svg, restored.glyphs.length);
+  console.log(svg, restored.glyphs.length, plan.reservedRegions);
 } catch (error) {
   if (error instanceof ComposeError) console.error(error.code, error.message);
   else throw error;
 }
 ```
+
+The returned `plan` is separate from the schema 1 document. Saving the document preserves placements but not format, individual margins or reservations; retain planning options separately if needed. Fan geometry, actual inscriptions and seals are not implemented.
 
 For untrusted objects, `validateDocument` returns a detached snapshot or structured issues. Unknown schema versions are rejected; schema 1 is the first format and has no legacy migration.
 

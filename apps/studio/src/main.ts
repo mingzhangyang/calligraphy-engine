@@ -1,17 +1,28 @@
-import { compose, ComposeError, logicalBounds, renderSVG, type CalligraphyDocument, type CompositionStyle } from '@calligraphy-engine/engine';
+import { composeArtwork, ComposeError, logicalBounds, renderSVG, type ArtworkFormat, type CompositionPlan, type CalligraphyDocument, type CompositionStyle, type ReservationKind } from '@calligraphy-engine/engine';
 import './style.css';
 import { styleControlState } from './style-controls';
 
 const DEFAULT_TEXT = '行到水窮處\n坐看雲起時\n偶然值林叟\n談笑無還期';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
-  <header class="topbar"><div class="brand"><span class="brand-mark">章</span><span>CALLIGRAPHY <b>STUDIO</b><small>数字书法 · 章法实验</small></span></div><span class="edition">M0 / COMPOSITION STUDY</span></header>
+  <header class="topbar"><div class="brand"><span class="brand-mark">章</span><span>CALLIGRAPHY <b>STUDIO</b><small>数字书法 · 章法实验</small></span></div><span class="edition">M2-A / COMPOSITION STUDY</span></header>
   <main class="workspace">
     <aside class="controls" aria-label="章法设置">
       <div class="section-heading"><span>创作设置</span><button id="reset" class="text-button" type="button">恢复默认 ↺</button></div>
       <label class="field-label" for="text">正文 <span>TEXT</span></label>
       <textarea id="text" rows="5" spellcheck="false"></textarea>
-      <p class="hint">换行开始新的一列，依次从右向左排列。</p>
+      <p class="hint">换行开始新的一列，自右向左排列；对联需要两列。</p>
+      <label class="field-label" for="format">作品形制 <span>FORMAT</span></label>
+      <select id="format">
+        <option value="hanging-scroll">竖幅 / Hanging scroll</option>
+        <option value="square">斗方 / Square</option>
+        <option value="handscroll">横卷 / Handscroll</option>
+        <option value="couplet">对联 / Couplet</option>
+      </select>
+      <fieldset class="reserve-options"><legend class="field-label">留白预留 <span>RESERVE</span></legend>
+        <label><input id="reserve-inscription" type="checkbox"> 落款区</label>
+        <label><input id="reserve-seal" type="checkbox"> 印章区</label>
+      </fieldset>
       <fieldset><legend class="field-label">章法 <span>COMPOSITION</span></legend>
         <div class="styles" role="radiogroup" aria-label="章法风格">
           <label><input type="radio" name="style" value="formal"><span><b>端</b><small>Formal</small></span></label>
@@ -20,6 +31,8 @@ app.innerHTML = `
         </div>
       </fieldset>
       <div class="sliders">
+        <label for="margin"><span>画面边距 <small>MARGIN</small></span><output id="margin-value"></output></label><input id="margin" type="range" min="0" max="160" step="4" value="80">
+        <label for="fontSize"><span>基准字形大小 <small>BASE SIZE</small></span><output id="fontSize-value"></output></label><input id="fontSize" type="range" min="50" max="120" step="2" value="96">
         <label for="freedom"><span>章法自由度 <small>FREEDOM</small></span><output id="freedom-value"></output></label><input id="freedom" type="range" min="0" max="1" step="0.05" value="0.6">
         <label for="sizeVariation"><span>字形大小变化 <small>SCALE</small></span><output id="sizeVariation-value"></output></label><input id="sizeVariation" type="range" min="0" max="1" step="0.05" value="0.5">
         <label for="rhythm"><span>疏密节奏 <small>RHYTHM</small></span><output id="rhythm-value"></output></label><input id="rhythm" type="range" min="0" max="1" step="0.05" value="0.5">
@@ -31,7 +44,7 @@ app.innerHTML = `
     <section class="preview" aria-label="作品预览">
       <div class="preview-top"><span>作品预览 <em>PREVIEW</em></span><button id="export" class="text-button" type="button">导出 SVG ↓</button></div>
       <div class="paper-wrap"><div class="paper" id="paper"></div></div>
-      <div class="preview-bottom"><span>自右向左 · 竖排</span><span>CALLIGRAPHY ENGINE / M0</span></div>
+      <div class="preview-bottom"><span>自右向左 · 竖排</span><span>CALLIGRAPHY ENGINE / M2-A</span></div>
       <p id="error" role="alert" hidden></p>
     </section>
   </main>`;
@@ -50,7 +63,7 @@ function element<K extends keyof SVGElementTagNameMap>(name: K, attributes: Reco
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
   return node;
 }
-function render(doc: CalligraphyDocument): void {
+function render(doc: CalligraphyDocument, plan: CompositionPlan): void {
   const markup = renderSVG(doc, { fontFamily: 'Kaiti SC, STKaiti, KaiTi, FangSong, serif' });
   const parsed = new DOMParser().parseFromString(markup, 'image/svg+xml');
   if (parsed.querySelector('parsererror')) throw new Error('SVG XML validation failed');
@@ -59,8 +72,14 @@ function render(doc: CalligraphyDocument): void {
   svg.setAttribute('aria-label', '竖排书法作品预览');
   if (debug.checked) {
     const guides = element('g', { 'data-debug': 'true', fill: 'none', stroke: '#a56850', 'stroke-width': 1.5, opacity: 0.75, 'pointer-events': 'none' });
-    const m = doc.settings.margin;
-    guides.append(element('rect', { x: m, y: m, width: doc.canvas.width - 2 * m, height: doc.canvas.height - 2 * m, 'stroke-dasharray': '7 6' }));
+    guides.append(element('rect', { ...plan.safeArea, 'stroke-dasharray': '7 6' }));
+    guides.append(element('rect', { ...plan.contentArea, stroke: '#537b7b', 'stroke-dasharray': '3 5' }));
+    for (const region of plan.reservedRegions) {
+      guides.append(element('rect', { ...region.rect, fill: '#b8866b', 'fill-opacity': 0.08, 'stroke-dasharray': '5 5' }));
+      const label = element('text', { x: region.rect.x + 8, y: region.rect.y + 20, fill: '#8e5f4e', stroke: 'none', 'font-size': 15 });
+      label.textContent = region.kind === 'inscription' ? '落款预留' : '印章预留';
+      guides.append(label);
+    }
     for (const column of new Set(doc.glyphs.map(g => g.column))) {
       const points = doc.glyphs.filter(g => g.column === column).map(g => `${g.x},${g.y}`).join(' ');
       guides.append(element('polyline', { points, stroke: '#537b7b', 'stroke-width': 2 }));
@@ -72,6 +91,7 @@ function render(doc: CalligraphyDocument): void {
     }
     svg.append(guides);
   }
+  paper.style.aspectRatio = `${doc.canvas.width} / ${doc.canvas.height}`;
   paper.replaceChildren(svg);
 }
 function update(): void {
@@ -87,25 +107,37 @@ function update(): void {
   get('regenerate-label').textContent = active.regenerate ? '生成另一种章法' : '当前风格不使用种子';
   get('regenerate-arrow').hidden = !active.regenerate;
   get('seed').textContent = String(seed);
+  get<HTMLOutputElement>('fontSize-value').value = get<HTMLInputElement>('fontSize').value;
+  const margin = Number(get<HTMLInputElement>('margin').value);
+  get<HTMLOutputElement>('margin-value').value = String(margin);
   try {
-    current = compose({
-      text: textInput.value, canvas: { width: 800, height: 1100 }, fontSize: 104, margin: 80,
-      style,
+    const reserve: ReservationKind[] = [];
+    if (get<HTMLInputElement>('reserve-inscription').checked) reserve.push('inscription');
+    if (get<HTMLInputElement>('reserve-seal').checked) reserve.push('seal');
+    const result = composeArtwork({
+      text: textInput.value, format: get<HTMLSelectElement>('format').value as ArtworkFormat,
+      fontSize: Number(get<HTMLInputElement>('fontSize').value), margins: { top: margin, right: margin, bottom: margin, left: margin }, reserve, style,
       seed, freedom: Number(get<HTMLInputElement>('freedom').value), sizeVariation: Number(get<HTMLInputElement>('sizeVariation').value), rhythm: Number(get<HTMLInputElement>('rhythm').value),
     });
+    current = result.document;
     error.hidden = true;
     get<HTMLButtonElement>('export').disabled = false;
-    render(current);
+    render(current, result.plan);
   } catch (cause) {
     current = undefined;
     paper.replaceChildren();
     get<HTMLButtonElement>('export').disabled = true;
-    error.textContent = cause instanceof ComposeError && cause.code === 'INSUFFICIENT_SPACE' ? `空间不足：请减少文字列数或每列字数。 (${cause.message})` : `无法生成：${cause instanceof Error ? cause.message : '未知错误'}`;
+    error.textContent = cause instanceof ComposeError && cause.code === 'INSUFFICIENT_SPACE' ? `空间不足：请减少文字、缩小字号或取消预留。 (${cause.message})` : cause instanceof ComposeError && cause.message.includes('couplet format requires') ? '对联需要恰好两列非空文字，请用换行分隔。' : `无法生成：${cause instanceof Error ? cause.message : '未知错误'}`;
     error.hidden = false;
   }
 }
 function reset(): void {
   textInput.value = DEFAULT_TEXT;
+  get<HTMLSelectElement>('format').value = 'hanging-scroll';
+  get<HTMLInputElement>('fontSize').value = '96';
+  get<HTMLInputElement>('margin').value = '80';
+  get<HTMLInputElement>('reserve-inscription').checked = false;
+  get<HTMLInputElement>('reserve-seal').checked = false;
   get<HTMLInputElement>('freedom').value = '0.6';
   get<HTMLInputElement>('sizeVariation').value = '0.5';
   get<HTMLInputElement>('rhythm').value = '0.5';

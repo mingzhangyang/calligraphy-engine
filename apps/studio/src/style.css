@@ -315,3 +315,27 @@ legend{
     margin-bottom:23px
   }
 }
+select{
+  width:100%;
+  margin:13px 0 25px;
+  padding:11px 12px;
+  border:1px solid #d9d3c7;
+  border-radius:0;
+  background:#faf9f5;
+  color:#38332d;
+  font-size:12px
+}
+.reserve-options{
+  margin-bottom:25px
+}
+.reserve-options label{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  margin-right:15px;
+  color:#756d62;
+  font-size:12px
+}
+.reserve-options input{
+  accent-color:#865847
+}

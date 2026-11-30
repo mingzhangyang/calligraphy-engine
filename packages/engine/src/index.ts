@@ -203,7 +203,9 @@ function layoutComposition(prepared: PreparedComposition, plannedColumns?: reado
       // Find the first center whose transformed logical box starts at or below the cursor.
       // The signal varies slowly enough that y - extent(y) is strictly increasing.
       let y: number;
-      if (flow.uniformGlyphs) {
+      // M2-B always bisected flowing/rhythmic, even for uniform glyphs.
+      // Preserve their exact floating-point placements when variation is zero or drift is lane-limited.
+      if (flow.uniformGlyphs && style !== 'flowing' && style !== 'rhythmic') {
         y = cursor + settings.fontSize / 2;
       } else {
         let low = cursor;

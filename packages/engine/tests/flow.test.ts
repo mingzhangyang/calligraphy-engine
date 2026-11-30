@@ -109,6 +109,23 @@ describe('continuous flow and coupled rhythm', () => {
     }
   });
 
+  it('rejects a positive gap lost to rounding at a nonzero margin', () => {
+    const tiny = { text: '山水', canvas: { width: 1000, height: 1000 }, fontSize: 4e-14,
+      style: 'flowing' as const, seed: 2, freedom: 0, sizeVariation: 1, rhythm: 1 };
+    expect(() => compose({ ...tiny, margin: 80 }))
+      .toThrowError(expect.objectContaining({ code: 'INSUFFICIENT_SPACE' }));
+    expect(() => composeArtwork({ ...tiny, format: 'custom', margins: { top: 80, right: 80, bottom: 80, left: 80 } }))
+      .toThrowError(expect.objectContaining({ code: 'INSUFFICIENT_SPACE' }));
+  });
+
+  it.each(['formal', 'flowing', 'rhythmic'] as const)('%s retains representable small positive gaps', style => {
+    const glyphs = compose({ text: '山水', canvas: { width: 1000, height: 1000 }, margin: 80,
+      fontSize: 1e-10, style, seed: 2, freedom: 0, sizeVariation: 1, rhythm: 1 }).glyphs;
+    expect(glyphs).toHaveLength(2);
+    const a = logicalBounds(glyphs[0]!); const b = logicalBounds(glyphs[1]!);
+    expect(b.y - (a.y + a.height)).toBeGreaterThan(0);
+  });
+
   it.each(['formal', 'flowing', 'rhythmic'] as CompositionStyle[])('%s reports unrepresentable glyph geometry', style => {
     expect(() => compose({ text: '山', canvas: { width: 1000, height: 1000 }, margin: 80, fontSize: Number.MIN_VALUE, style }))
       .toThrowError(expect.objectContaining({ code: 'INSUFFICIENT_SPACE' }));

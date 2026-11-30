@@ -166,6 +166,7 @@ function layoutComposition(prepared: PreparedComposition, plannedColumns?: reado
     const laneBottom = lane ? lane.y + lane.height : canvasHeight - settings.margin;
     const flow = createColumnFlow(style, settings, center, laneTop, laneRight - laneLeft, phase, phase2);
     let cursor = laneTop;
+    let previousBottom: number | undefined;
     for (const [i, item] of items.entries()) {
       // Find the first center whose transformed logical box starts at or below the cursor.
       // The signal varies slowly enough that y - extent(y) is strictly increasing.
@@ -190,6 +191,11 @@ function layoutComposition(prepared: PreparedComposition, plannedColumns?: reado
       }
       const glyph: GlyphPlacement = { id: `g${item.index}`, text: item.text, sourceIndex: item.index, column, x, y, size, rotation, scaleX: 1, scaleY: 1, locked: false };
       const bounds = logicalBounds(glyph);
+      const bottom = bounds.y + bounds.height;
+      // Check the actual rounded bounds, not only the unrounded half-extent.
+      if (!Number.isFinite(bottom) || !(bottom > bounds.y) || (previousBottom !== undefined && !(bounds.y > previousBottom))) {
+        throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} has no representable logical height or separation`);
+      }
       // Each column owns a lane: this is conservative logical geometry, never ink collision detection.
       const epsilonX = boundsTolerance(canvasWidth);
       const epsilonY = boundsTolerance(canvasHeight);
@@ -198,7 +204,12 @@ function layoutComposition(prepared: PreparedComposition, plannedColumns?: reado
       }
       glyphs.push(glyph);
       const gap = flow.gap(y + extent);
-      cursor = y + extent + gap;
+      const nextCursor = y + extent + gap;
+      if (i + 1 < items.length && (!Number.isFinite(nextCursor) || !(nextCursor > Math.max(bottom, y + extent)))) {
+        throw new ComposeError('INSUFFICIENT_SPACE', `column ${column + 1}, grapheme ${i + 1} has no representable following gap`);
+      }
+      previousBottom = bottom;
+      cursor = nextCursor;
     }
   }
   return { schemaVersion: 1, engineVersion: '0.0.0-m2b', sourceText: text, seed, canvas: { width: canvasWidth, height: canvasHeight }, style, settings, glyphs };

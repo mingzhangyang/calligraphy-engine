@@ -2,13 +2,13 @@
 
 **Make text flow like calligraphy.** Calligraphy Engine is a TypeScript SDK for transforming Chinese text into editable spatial compositions, accompanied by Calligraphy Studio, a local web workbench. It explores continuous flow, rhythm, balance and whitespace rather than conventional typesetting or brush simulation.
 
-书法章法引擎：用计算方法探索竖排文字的行气、疏密与空间构成。Studio 是独立的本地创作与算法验证工作台。
+书法章法引擎：用计算方法探索竖排文字的行气、疏密与空间构成。Studio 是独立的本地创作与算法验证工作台。后续计划以共享字形几何为基础，提供独立的书法与篆刻章法策略，为 Chinese Seal 和 InkPoem 等创作应用提供 SDK 能力。
 
 ## Status
 
 M2-C adds six configurable, font-independent composition presets: formal, spacious, flowing, rhythmic, archaic and unrestrained. A continuous bounded axis guides placement and rotation; a shared smooth signal couples size and spacing. The document stores placements; the renderer does not calculate layout. The bundled Studio uses system fonts, so glyph shapes and their visual bounds vary by device. Logical squares are **not** real ink collision detection.
 
-M1-A adds a glyph provider interface with resource/license metadata and explicit missing-glyph handling, plus SDK SVG and Canvas renderers. No font or concrete provider is bundled. M1-B adds versioned document validation and JSON serialization. M2-A adds rectangular artwork presets, global column planning, adjustable margins and explicit inscription/seal reservations. Planned, not yet implemented: font parsing and asset verification, ink geometry and avoidance, global optimization, contextual glyph selection, per-glyph editing/locking, document save/load UI and undo/redo. See the [roadmap](docs/ROADMAP.md).
+M1-A adds a glyph provider interface with resource/license metadata and explicit missing-glyph handling, plus SDK SVG and Canvas renderers. No font or concrete provider is bundled. M1-B adds versioned document validation and JSON serialization. M2-A adds rectangular artwork presets, global column planning, adjustable margins and explicit inscription/seal reservations. Planned, not yet implemented: font parsing and asset verification, ink geometry and avoidance, bounded local optimization, a dedicated whole-seal strategy, contextual glyph selection, per-glyph editing/locking, document save/load UI and undo/redo. M3-A is the next batch; Chinese Seal is an early design and acceptance target, not a current SDK consumer. The seal strategy is planned for M3-D, with production integration after a versioned SDK release. See the [roadmap](docs/ROADMAP.md).
 
 ## Quick start
 
@@ -65,7 +65,7 @@ For a fixed engine and Unicode segmentation implementation, input, style profile
 
 `text + settings → engine composition → document → Studio SVG`
 
-The framework-independent SDK owns layout and data; Studio consumes its public API. Providers, renderers and future editors depend on documented contracts, not on Studio or InkPoem. Read [design](docs/DESIGN.md), [algorithms](docs/ALGORITHMS.md), and [glyph providers](docs/GLYPH-PROVIDERS.md). Fixed samples for future visual regression live in `fixtures/`.
+The framework-independent SDK owns layout and data; Studio consumes its public API. Providers, renderers and future editors depend on documented contracts, not on Studio, Chinese Seal or InkPoem. Shared ink geometry and distinct calligraphy/seal composition strategies are the planned architecture; applications own their assets and visual effects. Read [design](docs/DESIGN.md), [algorithms](docs/ALGORITHMS.md), and [glyph providers](docs/GLYPH-PROVIDERS.md). Fixed samples for future visual regression live in `fixtures/`.
 
 ## License
 

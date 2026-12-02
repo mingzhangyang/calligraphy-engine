@@ -17,7 +17,35 @@ Calligraphy Engine is a generative Chinese calligraphy composition SDK: it turns
 
 The document is the common interchange object. Composition will depend on document types and abstract glyph metadata, never the other way around. The M1-A `GlyphProvider` describes font-backed variants with resource and license metadata; a later Glyph Engine will add ink bounds, area, centroid and occupancy masks. Applications remain responsible for checking provenance and licenses. A future Composition Engine separates global planning, continuous flow, rhythmic sizing/spacing, spatial harmony, collision checks and multi-objective optimization. SVG and Canvas renderers consume the same stored placements and optional resolution; the Canvas adapter receives a caller-owned context. PNG and portable asset loading are future work. Editing commands will change document placements or request a constrained local/global recomposition, with undo/redo owned by an editing layer. Nothing in Studio is required by the SDK.
 
-Third-party applications, including a future InkPoem integration, call versioned public SDK interfaces and supply their own assets and adapters. No dependency on third-party application source or runtime is permitted.
+Third-party applications, including future Chinese Seal and InkPoem integrations, call versioned public SDK interfaces and supply their own assets and adapters. No dependency on third-party application source or runtime is permitted.
+
+## Planned shared foundation and composition strategies (M3+)
+
+The existing vertical calligraphy path stays intact. M3 will introduce resource-neutral ink analysis and spatial predicates, then a **separate seal composition strategy**. This is a design direction, not a statement that these APIs already exist.
+
+```text
+Studio / InkPoem / Chinese Seal
+              |
+         public SDK API
+              |
+   +----------+----------+
+   |                     |
+calligraphy strategy   seal strategy
+(column flow, rhythm)  (whole impression, density)
+   |                     |
+   +----------+----------+
+              |
+   shared glyph identity, ink geometry,
+   transforms, constraints, scoring, editing
+              |
+    caller-supplied resource providers
+```
+
+Both strategies will consume verified, unit-documented ink geometry instead of treating a logical em square as a glyph outline. Keep resource identity, analysis precision, missing/unknown states and transform semantics consistent. An outline sampler or raster mask is an approximation unless its exactness is established. Generic boundary/collision predicates must not depend on seal UI configuration. Separate immutable placements from strategy-specific planning inputs; validate any new document schema explicitly and keep schema 1/2 replay unchanged.
+
+The seal strategy must support short whole-impression composition, explicit reading order, non-rectangular inset boundaries, stable density and bounded anisotropy. It should not run the calligraphy continuous-column algorithm with a tiny canvas. A future `composeSeal` API and seal result/schema are proposals; no such API is exported in M2-C. The application remains responsible for its fonts, historical glyph choices, positive/negative carving, visual treatments, final export presentation and other product features. Common editing commands and geometry are reusable, but each strategy enforces its own constraints.
+
+Early cross-domain fixtures will inform M3-A; seal composition is planned for M3-D after M3-B/C. Do not require Chinese Seal or InkPoem checkout, runtime, private resources or network access for the SDK. Borrow technical ideas from downstream implementations only within explicit code-release and asset-license boundaries. Distribute an independently testable, versioned package before production integration. See the [roadmap](ROADMAP.md) for scope, compatibility, CI and opt-in rollout gates.
 
 ## M0 choices
 
@@ -35,7 +63,7 @@ M0 excludes brush strokes, font outline parsing, ink collision, aesthetic optimi
 
 ## Longer-term SDK and Studio direction
 
-The proposed public API may grow to include `createEngine`, `composeVariants`, `reflow`, `updateGlyph`, `evaluate`, `validate`, `serialize` and `deserialize`. The implemented M1-B exports are `validateDocument`, `serializeDocument` and `deserializeDocument`; the other names remain design candidates; `renderSVG` and `renderCanvas` are implemented in M1-A but their early APIs are not yet frozen. Keep module boundaries purposeful: split core, document, geometry, glyph, composition, styles, rendering and adapters as they become necessary, rather than scaffolding empty directories. Use npm ESM with declarations, Vitest, and later browser interaction tests (for example, Playwright).
+The proposed public API may grow to include `createEngine`, `composeVariants`, `composeSeal`, `reflow`, `updateGlyph`, `evaluate`, `validate`, `serialize` and `deserialize`. The implemented M1-B exports are `validateDocument`, `serializeDocument` and `deserializeDocument`; the other names remain design candidates; `renderSVG` and `renderCanvas` are implemented in M1-A but their early APIs are not yet frozen. Keep module boundaries purposeful: split core, document, geometry, glyph, composition, styles, rendering and adapters as they become necessary, rather than scaffolding empty directories. Use npm ESM with declarations, Vitest, and later browser interaction tests (for example, Playwright).
 
 Studio should keep the artwork central: warm-white or light paper, deep ink, restrained controls and responsive desktop/mobile presentation. M2-A provides rectangular hanging-scroll, square, handscroll and couplet presets with explicit blank inscription and seal regions; curved fan geometry remains planned. Candidate compositions, per-glyph transforms, variant replacement, locks, local reflow, undo/redo and JSON/SVG/PNG export should be introduced in the roadmap batches. Static hosting is an option; there is no required backend. Do not duplicate InkPoem's poetry library, background templates or sharing system. Keep the layout and brush/ink representation separate.
 

@@ -1,72 +1,106 @@
 # Roadmap
 
-Each batch is intended as a small, focused PR. Dependencies are prerequisites, not promises of release dates. M0 was merged in [PR #1](https://github.com/mingzhangyang/calligraphy-engine/pull/1); M1-A in [PR #3](https://github.com/mingzhangyang/calligraphy-engine/pull/3); M1-B in [PR #4](https://github.com/mingzhangyang/calligraphy-engine/pull/4); M2-A in [PR #6](https://github.com/mingzhangyang/calligraphy-engine/pull/6); M2-B in [PR #8](https://github.com/mingzhangyang/calligraphy-engine/pull/8). M2-C was merged in [PR #9](https://github.com/mingzhangyang/calligraphy-engine/pull/9). M3 and later remain planned. See [the original M0 brief](M0.md) for its initial acceptance targets, not a certification that every target was verified.
+## Goal
 
-## Direction: one glyph/geometry foundation, distinct composition strategies
+**Turn Chinese text into a complete, editable calligraphy artwork whose composition reads as calligraphy, not typesetting.**
 
-Calligraphy Engine remains a framework-independent TypeScript SDK. It will serve not only Studio and future InkPoem integration, but also **Chinese Seal** (橙明印章) as a second composition domain and an early design/acceptance target. Book-length or long-form calligraphy and compact seals must share resource contracts and geometry tools, not a single layout algorithm.
+The engine composes; it does not write strokes. A licensed calligraphic font supplies the glyph shapes, and the engine decides how those glyphs relate in space: axis, size, spacing, tilt, whitespace, inscription and seal. Every decision is deterministic, explainable and editable.
 
-- Shared foundation: grapheme/resource identity, verified glyph metrics, contour/mask operations, affine transforms, collision and boundary predicates, scoring primitives, and versioned editing/serialization.
-- Calligraphy strategy: continuous column axes, coupled rhythm, line/column planning, margins, whitespace and reservations for inscriptions/seals.
-- Seal strategy: whole-impression composition of 1–9 graphemes, shape-constrained packing, explicit reading order, optical balance, safe anisotropic scaling and continuous density adjustment. A compact seal is not just a short calligraphy column.
-- Applications own UI, fonts and other assets, historical character confirmation, product-specific rendering, storage and export policy. The SDK must not depend on downstream application source, services or font bundles. All processing can remain local.
+Calligraphy is the only product line until v0.1. Seal composition, downstream application integration and stroke/brush generation are deferred (see [Later](#later-not-scheduled)).
 
-The next implementation batch is **M3-A**. Introduce a separate seal strategy in M3-D, after the shared geometry foundation and optimizer contracts exist. Do not replace the existing Chinese Seal production layout or add a runtime dependency on this unpublished SDK yet.
+## v0.1 definition of done
 
-## Batches
+v0.1 is reached when all of the following hold:
 
-| Batch | Goal and scope | Non-goal | Acceptance | Depends on |
-|---|---|---|---|---|
-| M0 | Infrastructure, strict SDK, deterministic vertical composition prototype, SVG Studio and docs | Real ink and editing | Local checks, fixtures, clear diagnostics and usable preview | — |
-| M1-A | Glyph interface and basic renderers; explicit resource metadata and adapters | Outline analysis and shipped font library | Mock provider, missing-glyph behavior and SVG/Canvas contract tests | M0 |
-| M1-B | Harden deterministic layout and versioned document validation/serialization | Full editor or global optimization | Versioned round trips, migration/error tests and reproducibility fixtures | M0, M1-A |
-| M2-A | Global planning and artwork formats, margins, unequal-length columns and inscription/seal regions | Ink-level avoidance | Feasible planning and format fixtures with diagnostics | M1-B |
-| M2-B | Continuous flow and coupled rhythm engine | Multi-objective ink optimizer | Stable smooth axes and rhythm tests/visual comparisons | M2-A |
-| M2-C | Explicit, configurable style system with six font-independent target presets (see [algorithms](ALGORITHMS.md)) | Claiming objective artistic quality | Distinguishable reproducible presets and documented controls | M2-B |
-| M3-A | Verified glyph resource and real ink geometry contracts: bounds, area, centroid, contours and occupancy masks | Avoidance/optimization or a bundled font library | Analytic and licensed-fixture metrics, resource identity, units, accuracy and unknown/missing behavior | M1-A, M1-B |
-| M3-B | Shared transformed-ink clearance, collision and shape containment; mask-based avoidance and spatial interleaving for calligraphy | Full aesthetic optimizer or claiming sampled contours are exact | Hole/containment/overlap/clearance fixtures, non-rectangular boundaries, infeasible diagnostics and bounded runtime | M2-B, M3-A |
-| M3-C | Explainable scoring primitives and bounded local optimization for calligraphy; explicit hard/soft constraints | Universal aesthetic score or replacing human judgment | Objective breakdown, deterministic search, feasible baseline comparison, timing and visual fixtures | M2-C, M3-B |
-| M3-D1 | Dedicated whole-seal composition strategy (candidate API `composeSeal`): reading order, balanced partitions, safe sizing and stable density | Reusing the vertical-column flow as the seal solver; production app migration | Shape/character-count matrix, monotonic sizing/gap behavior, stable topology and no silent clipping/missing-glyph substitution | M3-B, M3-C |
-| M3-D2 | Seal composition variants, seal-specific scoring and a small independent SDK demo | Full seal editor, decorative rendering, physical engraving or commercial font distribution | Distinct reproducible variants, hard-constraint parity, measured performance, human review and documented candidate API | M3-D1 |
-| M4-A | Shared per-glyph move, scale, rotate and replace commands with undo/redo; explicit document/resource versioning as needed | Automatic local recomposition or rewriting old schemas | Stable placement identity, transform/variant round trips, legacy fixtures and editor tests | M1-B, M2-C; seal adapter after M3-D1 |
-| M4-B | Locks and constrained local recomposition for both strategies | Moving locked glyphs to force a solution | Exact locks, infeasible cases reported, unaffected region stable and tests for both domains | M3-C, M3-D2, M4-A |
-| M4-C | Save/load, exports, documented SDK v0.1.0 release with calligraphy and seal strategy contracts | Advanced historic libraries or mandatory app migration | Versioned documents, JSON/SVG/PNG contracts, desktop/mobile demo verification, package-consumer smoke test and compatibility notes | M4-B |
-| M5 | Contextual variants, licensed historical glyph libraries, custom glyphs and advanced ink appearance | Assuming all assets are redistributable or cmap proves historical authenticity | Provenance, licenses, immutable resource refs, variant selection and fallback tests | M3-A, M4-C |
-| M6-A (CE-1) | Chinese Seal opt-in integration through a version-pinned public SDK and local resource/renderer adapter | Replacing the existing default strategy or changing stored seals automatically | A/B comparison, old config/share compatibility, export parity and rollback to the existing strategy | M4-C |
-| M6-B (CE-2) | Adopt validated shared primitives and optionally enable the new seal strategy after acceptance | Removing proven code before equivalent coverage and performance | Both reading orders, six shapes, missing-glyph handling, editing/locks and preview/PNG/SVG parity; bounded drag latency, rollback | M6-A |
-| M6-C (CE-3) | Actual seal placement in Studio and future InkPoem artwork via SDK results and explicit reserved regions; style extension contracts | Network dependency on the seal app or duplication of InkPoem templates/storage | Local composition and placement of a seal, reservation clearance, transforms/export parity and independent integration example | M4-C; M5 only for advanced glyphs; M6-A feedback where useful |
+1. **Complete artwork.** Studio and the SDK turn plain text (including punctuation and long passages) into a hanging scroll, square, handscroll or couplet with automatic column breaking, an inscription and a seal mark, rendered in an openly licensed calligraphic font.
+2. **Ink-aware composition.** Placement uses measured glyph ink (bounds, area, centroid), not em squares: ink centroids follow the column axis, glyph size responds to ink weight, spacing follows real ink extents, and adjacent columns may interleave without ink collision.
+3. **Measured improvement.** On a fixed review set, reviewers prefer the v0.1 composition over the uniform `formal` baseline in a documented majority of side-by-side comparisons, and preset parameters are calibrated against statistics measured from reference works.
+4. **Editable.** Users can move, scale, rotate and lock individual glyphs, recompose the unlocked remainder, undo/redo, save/load JSON and export SVG and PNG.
+5. **Shippable.** The engine is published to npm as `0.1.0` with documented API, a consumer smoke test, core ≤50 KiB gzip (fonts excluded), and a typical ≤100-character composition in ≤200 ms on desktop after fonts load.
 
-## Next batch: M3-A implementation brief
+## Working rules
 
-Keep this batch independently testable; split it into focused PRs if needed without starting avoidance, editing or the seal solver.
+- **No compatibility promise before v0.1.** The document schema, API and stored coordinates may change in any batch. Fixtures are regenerated on intentional algorithm changes and reviewed visually in the PR; they guard against *unintended* change, not against change.
+- **Each batch ends with a visible result.** Every algorithm batch updates the Studio comparison and the fixed visual samples so the effect can be judged by eye.
+- **Human judgment is the reference.** Numeric scores are diagnostics. A change that improves a score but looks worse is a regression.
+- Core stays free of DOM/Canvas/browser globals; measurement and font loading live in adapters. Licenses are verified for every font and reference image before use.
 
-1. Define provider-neutral immutable resource identity (provider/collection/resource/revision/content hash), geometry units, coordinate origin and y-axis, fill rule, contour representation, bounds, area/centroid, mask resolution and precision/error metadata. Separate a missing glyph, unknown geometry, valid empty ink and failed/unsupported parsing. Never interpret an absent mask as proof of no ink.
-2. Support caller-supplied verified vector outlines and a small, independently licensed font/fixture parser path. A TrueType `glyf` adapter is a reasonable initial scope; explicitly diagnose unsupported CFF/color/bitmap/shaping or variation cases instead of claiming comprehensive OpenType support. Keep font loading, byte verification and caches outside the pure placement core. Hash validation and resource permissions are distinct from a provider's metadata claims.
-3. Compute finite, reproducible glyph metrics in a documented local coordinate system and support conversion to placement coordinates. Bounds, filled ink area (including holes), centroid and raster occupancy must have explicit accuracy semantics; unknown is not zero. Test transforms, disconnected contours, holes, thin strokes, degenerate and malformed inputs. Enforce parsing/raster size and work budgets.
-4. Add independent analytic fixtures and small redistributable test assets with recorded provenance, hash and license. Test both ordinary calligraphy and seal-like glyph geometry, including repeated graphemes and non-BMP text. Preserve M2-C vectors and schemas 1/2; do not change existing placement behavior merely to add geometry.
-5. Document API and limitations, verify Node/browser core independence, report measured cost and bundle size separately from assets, and run the full CI suite. New APIs remain provisional until the release gate.
+## Completed
 
-Existing techniques in downstream seal tools can inform the implementation, but do not copy private application code, private data, font binaries or historic glyph assets into the public SDK without separate explicit permission and compatible licensing. Prefer clean, general-purpose implementations with public/synthetic fixtures. Do not publish downstream source links or internal resource details.
+| Batch | Result | PR |
+|---|---|---|
+| M0 | Workspace, strict SDK, deterministic vertical prototype, Studio, CI | [#1](https://github.com/mingzhangyang/calligraphy-engine/pull/1) |
+| M1-A | Glyph provider contract, missing-glyph handling, SVG/Canvas renderers | [#3](https://github.com/mingzhangyang/calligraphy-engine/pull/3) |
+| M1-B | Document validation and serialization | [#4](https://github.com/mingzhangyang/calligraphy-engine/pull/4) |
+| M2-A | Artwork formats, margins, inscription/seal reservations | [#6](https://github.com/mingzhangyang/calligraphy-engine/pull/6) |
+| M2-B | Continuous column axis and coupled size/spacing rhythm | [#8](https://github.com/mingzhangyang/calligraphy-engine/pull/8) |
+| M2-C | Six configurable style presets | [#9](https://github.com/mingzhangyang/calligraphy-engine/pull/9) |
 
-## M3-D: seal-specific design and acceptance
+Current limitation: composition treats every glyph as an identical em square, so size and spacing variation comes from a seeded wave rather than from the characters themselves. Closing that gap is the purpose of M3.
 
-Use a dedicated strategy over the shared measured-ink foundation. Keep candidate names and signatures provisional until an implementation PR establishes the contract.
+## M3 — Composition that sees the glyphs
 
-- Inputs: unchanged source graphemes and verified resource geometry, logical impression bounds, explicit reading order (RTL columns or LTR rows), density, spacing/ink balance, allowed scale/aspect ranges, border clearance and optional reserved/forbidden areas. Missing or unsupported geometry must produce an explicit result/diagnostic; no silent cross-script font substitution.
-- Boundaries: square/rounded rectangle, circle, oval, horizontal and vertical rectangles, and a conservative or explicitly represented organic boundary. Use the actual inset boundary supplied by the caller; a bounding rectangle alone is not enough. Include stroke envelope and border clearance; distinguish logical geometry from real painted ink.
-- Candidate topology: deterministic balanced partitions with explicit order, including the three-character surname arrangement when requested. Select a stable sparse/dense layout family, constrain anisotropy and protect narrow strokes. Within a fixed family and other unchanged controls, increasing density must not reduce either glyph scale axis or increase the intended gap; infeasible constraints must be reported rather than bypassed. Avoid switching topology during slider drags. Character size and gap may plateau at a constraint.
-- Variants: compact, spacious, traditional name seal and additional seal-specific styles only when meaningfully distinguishable. Keep hard safety checks (containment, clearance, collision, glyph identity, reading order) separate from soft scores (occupancy, balance, rhythm, whitespace distribution and optical proportions). A score is a heuristic, not historical or artistic certification.
-- Output: versioned, deterministic placements and diagnostics in a documented coordinate system, with font/resource identity and strategy/algorithm version. Decide a discriminated seal document/schema or a separate versioned result explicitly; do not overload existing vertical-column `style`, `column` or source-newline semantics. Existing schema 1/2 loading and migration must never recompose. Renderer consumers use the returned placements and do not rerun layout.
-- Integration: the SDK computes geometry and placement; the seal app owns traditional-character confirmation, ink/background, Zhu/Bai (positive/negative carving), borders, decorative motifs, weathering, canvas sizing, PNG/SVG and physical-product workflows. Use a local demo to test the strategy without making the public SDK depend on an application. Actual engraving/manufacturing suitability is out of scope.
+### M3-0 Simplify before building
 
-### Cross-domain test and release gates
+Remove pre-release compatibility weight so later batches can change the algorithm freely.
 
-Visual regression coverage should grow from the existing five- and seven-character poem, couplet and uneven-column fixtures to regulated verse, ci poetry, classical prose, repeated graphemes and mixed traditional/simplified Chinese. Add a seal matrix: 1–9 graphemes, both reading orders, six shape classes, repeated/rare/missing characters, short and tall strokes, asymmetric ink, border clearance, anisotropy and density sweeps at 0/25/49/50/51/75/100%. Include non-square boundaries, holes, tangent/contact cases, infeasible requests, and deterministic regression vectors. Pair human visual assessment with automated hard-constraint tests.
+- Single document schema; drop schema-1 loading/migration and the M2-B floating-point preservation branch.
+- One composition entry point (`composeArtwork`); `compose` becomes a thin wrapper or is removed.
+- Move public types out of `index.ts` so modules no longer import from the package entry.
+- Trim docs to decisions and constraints; state the no-compatibility rule in README.
 
-For downstream integration, pin the released SDK version and asset revisions; use an opt-in mode, preserve previous saved/share configurations and render semantics, and compare old/new outputs before any default change. Exercise preview, PNG and SVG with the same resolved placements, no stale async result, no layout-size jitter while dragging, and explicit missing-glyph failures. Keep physical/mockup rendering and app-specific effects in the application. Measure performance on representative desktop/mobile workloads after fonts are ready, report actual timings rather than inventing guarantees, and retain a rollback path. The initial core size and latency targets in [DESIGN.md](DESIGN.md) remain targets, not certified results.
+**Done when:** CI passes, behavior for current presets is unchanged except where documented, and engine source shrinks.
 
-A future Studio or InkPoem seal object must be explicit, independently editable, and anchored to the artwork's reserved region; do not silently rewrite previously stored artwork or assume that a reserved rectangle already contains a generated seal.
+### M3-1 Calligraphic font and ink metrics
 
-The fixed layout vectors in `fixtures/reproducibility.json` cover the six visual samples in all six styles. Coordinates, sizes and rotations are rounded to six decimals for comparison; source order and metadata are checked exactly. Run `npm run fixtures:reproducibility` only after an intentional algorithm change, then review the resulting vectors and visual samples in the PR. The current Unicode/ICU segmentation and floating-point implementation remain part of the reproducibility assumption. [`fixtures/m2c-style-comparison.svg`](../fixtures/m2c-style-comparison.svg) compares the six presets with the same input; regenerate it with `npm run fixtures:styles`. [`fixtures/m2b-flow-comparison.svg`](../fixtures/m2b-flow-comparison.svg) captures M2-A and M2-B examples. Both use system fonts, so rendering can differ by device.
+- Load one or more openly licensed calligraphic fonts in Studio (candidates: Ma Shan Zheng, Zhi Mang Xing, Long Cang, LXGW WenKai — verify each license before use). Fonts are loaded by Studio, never bundled in the core.
+- Define `GlyphMetrics` in em units: ink bounding box, ink area ratio, ink centroid, plus an explicit `unknown` state. Unknown is never treated as zero ink.
+- Add a measurement adapter that rasterizes glyphs on a caller-supplied canvas, with a cache keyed by font and grapheme. The core accepts metrics as input data and falls back to em squares explicitly when they are missing.
+- Fixtures: synthetic metrics for unit tests; one measured snapshot of the chosen font for regression.
 
-`fixtures/planning-samples.json` records five format/reservation examples and their six-decimal plans and glyph positions. After an intentional planning change, run `npm run fixtures:planning` and review both the resulting vectors and visual output.
+**Done when:** Studio renders in the calligraphic font, debug view overlays measured ink boxes and centroids, and the core composes with or without metrics.
+
+### M3-2 Metric-driven composition
+
+- **Centroid on axis:** position each glyph so its ink centroid, not its em center, lies on the column axis.
+- **Size from ink weight:** glyph scale responds to ink area; the style decides the direction and strength. The seeded wave becomes a secondary smoothing term.
+- **Spacing from ink extents:** vertical gaps measure between actual ink bounds of neighboring glyphs.
+- Styles become combinations of these behaviors plus the existing axis/rhythm controls.
+
+**Done when:** tests cover each rule with synthetic metrics, and the Studio comparison and fixed samples show the M3-2 result next to M2-C for the same text.
+
+### M3-3 Reference statistics and review loop
+
+- Annotate a small set of public-domain reference works (license and provenance recorded): per-glyph position and size, column axis, gaps.
+- Measure distributions — size vs. ink weight, axis drift, gap variation — and calibrate the presets against them, documenting the source of each value.
+- Studio A/B view: same text, two engine configurations side by side. Define a fixed review set (five-/seven-character verse, couplet, prose, repeated characters) and a short review protocol; record results in the PR.
+
+**Done when:** every preset value has a documented source, and the first review round is recorded.
+
+### M3-4 Complete artwork
+
+- Automatic column breaking from format, font size and text length; explicit line breaks still force a new column.
+- Punctuation handling: omitted by default (traditional practice), optionally kept.
+- Inscription: render caller-supplied author/date text (with optional sexagenary-year helper) as a smaller column in the reserved region.
+- Seal: render a simple placeholder mark (square, text, color) in the reserved seal region. Real seal composition is out of scope.
+
+**Done when:** pasting a poem with punctuation and no line breaks produces a finished-looking artwork in each format.
+
+## M4 — Refine, edit, ship
+
+| Batch | Scope | Done when |
+|---|---|---|
+| M4-A Interleaving | Per-glyph occupancy masks; allow adjacent columns to interleave (穿插) within a clearance; detect ink collisions | Mask/collision tests; samples show tighter but collision-free columns |
+| M4-B Local optimization | Explainable soft scores (axis smoothness, balance, whitespace, rhythm) with bounded deterministic search over the M3 result | Score breakdown exposed in debug view; search stays within the time budget; review shows no regression |
+| M4-C Editing | Per-glyph move/scale/rotate, locks, recompose the unlocked remainder, undo/redo in Studio | Locked glyphs never move; edit tests; interactive at 60 FPS |
+| M4-D Release 0.1 | Save/load JSON, SVG/PNG export, API docs, npm publish, consumer smoke test, size and timing measured | All v0.1 criteria above are met |
+
+## Later (not scheduled)
+
+Kept as direction only; none of this starts before v0.1.
+
+- **Brush and paper rendering:** procedural ink density, paper texture and edge effects in the renderer layer.
+- **Glyph variants:** multiple licensed shapes per character chosen by context, so repeated characters differ.
+- **Seal composition strategy:** whole-impression layout of 1–9 characters inside a seal boundary, reusing the ink metrics and collision tools. Downstream seal applications integrate only through a released SDK version.
+- **Integrations:** InkPoem and other applications consume the published SDK.
+- **Strokes and models:** stroke representations and learned models, per the [PenGPT research notes](research/PENGPT.md).
